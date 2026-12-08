@@ -1,0 +1,27 @@
+# 初始代码验证记录（不是个人验收）
+
+- 日期：2026-12-08
+- 环境：Windows 11 / PowerShell；Python 3.12.9；Temurin javac 21.0.12.1。
+- 执行：`python -B scripts/run_examples.py`
+- 实际结果：退出码 0，8 个 Java 源文件均通过 `javac --release 21 -encoding UTF-8` 编译并运行。
+
+| 示例 | 实际覆盖 |
+| --- | --- |
+| NumericDemo | 十进制求和、scale、舍入、整型溢出 |
+| EqualityDemo | 不可变键、可变键反例、哈希冲突 |
+| CollectionsDemo | fail-fast 单线程反例、安全删除、重载、防御性拷贝 |
+| ThreadPoolDemo | core → queue → max → reject、完成与退出 |
+| OrderLifecycleDemo | 锁定、支付、取消、不足拒绝、总量 |
+| ReservationDemo | 意图记录、请求指纹、重复确认与补偿 |
+| TaskLeaseDemo | token 递增、旧执行者拒绝、租约到期 |
+| ConfigVersionDemo | 版本竞争、回滚发布新版本 |
+
+首次示例检查遇到 JSON UTF-8 BOM 读取错误，兼容 utf-8-sig 后重跑通过。结构检查初次发现此报告链接尚未创建，补齐后再执行。
+
+知识库结构校验：`python -B scripts/validate_kb.py` 退出码 0；89 个主题（4 篇正文 / 85 项 planned）、89 行个人进度、223 个当前 Markdown、8 个登记示例。外部 URL 未抓取，历史草案不作语义通过结论。
+
+门禁反向测试：`python -B scripts/test_validate_kb.py` 退出码 0，7/7 通过。验证正常仓库通过，以及重复 ID、未知前置、前置循环、无证据 completed、坏相对链接、缺失标准章节六种违规被拒绝。
+
+## 不证明什么
+
+未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

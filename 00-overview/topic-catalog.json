@@ -1,0 +1,1441 @@
+{
+  "schema_version": 1,
+  "topics": [
+    {
+      "id": "java-types",
+      "directory": "01-java-core/syntax",
+      "path": "01-java-core/syntax/java-types.md",
+      "title": "类型、数值与转换",
+      "hours": 2,
+      "prerequisites": [],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现金额边界和溢出检测",
+      "acceptance": "解释整型溢出、BigDecimal 构造与比较",
+      "content_status": "reviewed"
+    },
+    {
+      "id": "java-control",
+      "directory": "01-java-core/syntax",
+      "path": "01-java-core/syntax/java-control.md",
+      "title": "控制流与方法",
+      "hours": 2,
+      "prerequisites": [
+        "java-types"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现输入校验与批量计算",
+      "acceptance": "覆盖空输入、非法参数和终止条件",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-oop",
+      "directory": "01-java-core/oop",
+      "path": "01-java-core/oop/java-oop.md",
+      "title": "封装、继承与多态",
+      "hours": 3,
+      "prerequisites": [
+        "java-control"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "用接口隔离支付渠道",
+      "acceptance": "替换实现不修改业务编排",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-equality",
+      "directory": "01-java-core/oop",
+      "path": "01-java-core/oop/java-equality.md",
+      "title": "equals 与 hashCode 契约",
+      "hours": 3,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现不可变业务键并用于 HashSet",
+      "acceptance": "相等对象同哈希、冲突不误判",
+      "content_status": "reviewed"
+    },
+    {
+      "id": "java-records",
+      "directory": "01-java-core/oop",
+      "path": "01-java-core/oop/java-records.md",
+      "title": "不可变对象与 record",
+      "hours": 2,
+      "prerequisites": [
+        "java-equality"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "设计不可变订单明细快照",
+      "acceptance": "解释浅不可变和可变 List 的风险",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-strings",
+      "directory": "01-java-core/syntax",
+      "path": "01-java-core/syntax/java-strings.md",
+      "title": "String 与字符串处理",
+      "hours": 2,
+      "prerequisites": [
+        "java-types"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现日志脱敏与格式化",
+      "acceptance": "理解不可变、equals 与字符串拼接边界",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-list",
+      "directory": "01-java-core/collections",
+      "path": "01-java-core/collections/java-list.md",
+      "title": "List 与安全遍历",
+      "hours": 3,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现购物车过滤和批量删除",
+      "acceptance": "不发生遍历删除异常、说明随机访问代价",
+      "content_status": "reviewed"
+    },
+    {
+      "id": "java-map",
+      "directory": "01-java-core/collections",
+      "path": "01-java-core/collections/java-map.md",
+      "title": "Map、Set 与业务去重",
+      "hours": 3,
+      "prerequisites": [
+        "java-equality"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "按订单号去重、检测冲突",
+      "acceptance": "覆盖重复键、null、哈希冲突",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-hashmap",
+      "directory": "01-java-core/collections",
+      "path": "01-java-core/collections/java-hashmap.md",
+      "title": "HashMap 寻址与扩容",
+      "hours": 4,
+      "prerequisites": [
+        "java-map"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "追踪 put 与 resize 调用链",
+      "acceptance": "按 JDK 21 解释容量、阈值与线程不安全",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-ordering",
+      "directory": "01-java-core/collections",
+      "path": "01-java-core/collections/java-ordering.md",
+      "title": "Comparator 与有序集合",
+      "hours": 2,
+      "prerequisites": [
+        "java-map"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "金额加订单号稳定排序",
+      "acceptance": "比较器自反、传递、不用减法导致溢出",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-lru",
+      "directory": "01-java-core/collections",
+      "path": "01-java-core/collections/java-lru.md",
+      "title": "LinkedHashMap 与 LRU",
+      "hours": 2,
+      "prerequisites": [
+        "java-map"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现有限容量 LRU",
+      "acceptance": "命中更新顺序、淘汰正确、不宣称线程安全",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-generics",
+      "directory": "01-java-core/generics",
+      "path": "01-java-core/generics/java-generics.md",
+      "title": "泛型擦除与 PECS",
+      "hours": 3,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现类型安全 copy 方法",
+      "acceptance": "说明 extends 读、super 写与擦除限制",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-exceptions",
+      "directory": "01-java-core/exceptions",
+      "path": "01-java-core/exceptions/java-exceptions.md",
+      "title": "异常设计与资源关闭",
+      "hours": 3,
+      "prerequisites": [
+        "java-control"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现带 cause 的领域异常",
+      "acceptance": "try-with-resources 关闭、异常链不丢失",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-io",
+      "directory": "01-java-core/io-nio",
+      "path": "01-java-core/io-nio/java-io.md",
+      "title": "文件 IO 与字符编码",
+      "hours": 3,
+      "prerequisites": [
+        "java-exceptions"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "流式处理 UTF-8 CSV",
+      "acceptance": "覆盖中文、空行、文件不存在与资源关闭",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-nio",
+      "directory": "01-java-core/io-nio",
+      "path": "01-java-core/io-nio/java-nio.md",
+      "title": "Path、Files 与 NIO 模型",
+      "hours": 3,
+      "prerequisites": [
+        "java-io"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "比较阻塞 IO 与 Selector 流程",
+      "acceptance": "不把非阻塞等同异步、说明 buffer 状态",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-reflection",
+      "directory": "01-java-core/reflection",
+      "path": "01-java-core/reflection/java-reflection.md",
+      "title": "反射与动态调用",
+      "hours": 3,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "基于白名单调用策略实现",
+      "acceptance": "覆盖方法不存在、InvocationTargetException",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-annotations",
+      "directory": "01-java-core/annotations",
+      "path": "01-java-core/annotations/java-annotations.md",
+      "title": "注解与运行时解析",
+      "hours": 2,
+      "prerequisites": [
+        "java-reflection"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现只读字段注解扫描",
+      "acceptance": "说明 Retention、Target、Inherited 范围",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-proxy",
+      "directory": "01-java-core/reflection",
+      "path": "01-java-core/reflection/java-proxy.md",
+      "title": "JDK 动态代理",
+      "hours": 3,
+      "prerequisites": [
+        "java-reflection"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "给接口调用增加耗时记录",
+      "acceptance": "解释接口代理、异常透传、Object 方法处理",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-spi",
+      "directory": "01-java-core/reflection",
+      "path": "01-java-core/reflection/java-spi.md",
+      "title": "ServiceLoader 与 SPI",
+      "hours": 2,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "加载两个插件实现",
+      "acceptance": "解释 providers 文件及加载失败",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-lambda",
+      "directory": "01-java-core/lambda-stream",
+      "path": "01-java-core/lambda-stream/java-lambda.md",
+      "title": "函数式接口与 Lambda",
+      "hours": 2,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "用 Predicate 组合业务过滤",
+      "acceptance": "说明捕获变量约束和副作用",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-stream",
+      "directory": "01-java-core/lambda-stream",
+      "path": "01-java-core/lambda-stream/java-stream.md",
+      "title": "Stream 聚合与收集",
+      "hours": 3,
+      "prerequisites": [
+        "java-lambda",
+        "java-map"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "按用户汇总订单金额",
+      "acceptance": "重复键策略显式、结果不修改原始集合",
+      "content_status": "planned"
+    },
+    {
+      "id": "java-optional",
+      "directory": "01-java-core/lambda-stream",
+      "path": "01-java-core/lambda-stream/java-optional.md",
+      "title": "Optional 的适用边界",
+      "hours": 1,
+      "prerequisites": [
+        "java-lambda"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "返回可选查询结果",
+      "acceptance": "区分 orElse 与 orElseGet、不滥用字段 Optional",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-git",
+      "directory": "08-engineering/git",
+      "path": "08-engineering/git/eng-git.md",
+      "title": "Git 基本工作流",
+      "hours": 2,
+      "prerequisites": [],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "完成分支、差异检查与冲突处理",
+      "acceptance": "不强推、不提交密钥、能解释提交粒度",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-maven",
+      "directory": "08-engineering/maven",
+      "path": "08-engineering/maven/eng-maven.md",
+      "title": "Maven 生命周期与依赖",
+      "hours": 3,
+      "prerequisites": [
+        "eng-git"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "解读 dependency:tree",
+      "acceptance": "区分 scope、dependencyManagement、构建生命周期",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-linux",
+      "directory": "08-engineering/linux",
+      "path": "08-engineering/linux/eng-linux.md",
+      "title": "Linux 日志与进程诊断",
+      "hours": 3,
+      "prerequisites": [],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "在隔离环境定位端口与日志",
+      "acceptance": "说明命令含义和环境限制、不破坏主机",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-http",
+      "directory": "08-engineering/network",
+      "path": "08-engineering/network/eng-http.md",
+      "title": "HTTP 与 REST API",
+      "hours": 3,
+      "prerequisites": [],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "设计订单查询和错误响应",
+      "acceptance": "401/403、幂等方法、分页与协议边界",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-junit",
+      "directory": "08-engineering/unit-testing",
+      "path": "08-engineering/unit-testing/eng-junit.md",
+      "title": "测试用例与 JUnit 思维",
+      "hours": 3,
+      "prerequisites": [
+        "java-exceptions"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "为订单规则写参数化测试",
+      "acceptance": "覆盖正常、边界、失败，不只测 happy path",
+      "content_status": "planned"
+    },
+    {
+      "id": "db-sql",
+      "directory": "04-database/mysql/architecture",
+      "path": "04-database/mysql/architecture/db-sql.md",
+      "title": "SQL 与关系建模",
+      "hours": 4,
+      "prerequisites": [],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "设计用户订单表及查询",
+      "acceptance": "主外键、唯一约束、JOIN 和分页正确",
+      "content_status": "planned"
+    },
+    {
+      "id": "db-jdbc",
+      "directory": "04-database/mysql/jdbc",
+      "path": "04-database/mysql/jdbc/db-jdbc.md",
+      "title": "JDBC 与本地事务",
+      "hours": 3,
+      "prerequisites": [
+        "db-sql",
+        "java-exceptions"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "实现 preparedStatement 和事务回滚",
+      "acceptance": "无拼接注入、关闭资源、同连接提交回滚",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-api",
+      "directory": "08-engineering/network",
+      "path": "08-engineering/network/eng-api.md",
+      "title": "接口契约与输入校验",
+      "hours": 2,
+      "prerequisites": [
+        "eng-http",
+        "java-exceptions"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "定义创建订单 DTO 和错误码",
+      "acceptance": "不信任客户端金额、明确重复请求行为",
+      "content_status": "planned"
+    },
+    {
+      "id": "spring-intro",
+      "directory": "05-framework/spring",
+      "path": "05-framework/spring/spring-intro.md",
+      "title": "依赖注入与模块边界",
+      "hours": 3,
+      "prerequisites": [
+        "java-oop",
+        "java-annotations"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "用构造器组装订单服务",
+      "acceptance": "依赖可替换、业务类不直接处理 HTTP",
+      "content_status": "planned"
+    },
+    {
+      "id": "boot-intro",
+      "directory": "05-framework/spring-boot",
+      "path": "05-framework/spring-boot/boot-intro.md",
+      "title": "Spring Boot 最小业务闭环",
+      "hours": 4,
+      "prerequisites": [
+        "spring-intro",
+        "db-jdbc",
+        "eng-api"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "将内存订单规则接到 HTTP 与持久层",
+      "acceptance": "接口可测、异常统一、未引入依赖前不伪称可运行",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-security",
+      "directory": "05-framework/security",
+      "path": "05-framework/security/eng-security.md",
+      "title": "认证、权限与敏感信息",
+      "hours": 3,
+      "prerequisites": [
+        "eng-http",
+        "boot-intro"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "设计用户自己的订单访问规则",
+      "acceptance": "鉴权在服务端、越权被拒、日志无明文密码",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-debug",
+      "directory": "08-engineering/code-review",
+      "path": "08-engineering/code-review/eng-debug.md",
+      "title": "调试与问题复盘",
+      "hours": 2,
+      "prerequisites": [
+        "java-exceptions",
+        "eng-junit"
+      ],
+      "target": "L3",
+      "phase": 1,
+      "priority": "high",
+      "practice": "复现一项 Bug 并写根因证据",
+      "acceptance": "修复前失败、修复后通过、保留边界说明",
+      "content_status": "planned"
+    },
+    {
+      "id": "jvm-memory",
+      "directory": "02-jvm/runtime-data-area",
+      "path": "02-jvm/runtime-data-area/jvm-memory.md",
+      "title": "运行时数据区",
+      "hours": 4,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "jvm-loading",
+      "directory": "02-jvm/class-loading",
+      "path": "02-jvm/class-loading/jvm-loading.md",
+      "title": "类加载与双亲委派",
+      "hours": 4,
+      "prerequisites": [
+        "java-reflection"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "jvm-gc",
+      "directory": "02-jvm/garbage-collection",
+      "path": "02-jvm/garbage-collection/jvm-gc.md",
+      "title": "GC Roots、G1 与回收流程",
+      "hours": 4,
+      "prerequisites": [
+        "jvm-memory"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "jvm-tuning",
+      "directory": "02-jvm/jvm-tuning",
+      "path": "02-jvm/jvm-tuning/jvm-tuning.md",
+      "title": "GC 日志与调优",
+      "hours": 4,
+      "prerequisites": [
+        "jvm-gc"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "jvm-oom",
+      "directory": "02-jvm/troubleshooting",
+      "path": "02-jvm/troubleshooting/jvm-oom.md",
+      "title": "OOM 与引用链排查",
+      "hours": 4,
+      "prerequisites": [
+        "jvm-tuning"
+      ],
+      "target": "L4",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "concurrency-threads",
+      "directory": "03-concurrency/thread-basics",
+      "path": "03-concurrency/thread-basics/concurrency-threads.md",
+      "title": "线程状态与任务模型",
+      "hours": 4,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "concurrency-jmm",
+      "directory": "03-concurrency/volatile",
+      "path": "03-concurrency/volatile/concurrency-jmm.md",
+      "title": "JMM、happens-before 与 volatile",
+      "hours": 4,
+      "prerequisites": [
+        "concurrency-threads"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "concurrency-monitor",
+      "directory": "03-concurrency/synchronized",
+      "path": "03-concurrency/synchronized/concurrency-monitor.md",
+      "title": "synchronized 与监视器",
+      "hours": 4,
+      "prerequisites": [
+        "concurrency-jmm"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "concurrency-aqs",
+      "directory": "03-concurrency/locks",
+      "path": "03-concurrency/locks/concurrency-aqs.md",
+      "title": "AQS 与 ReentrantLock",
+      "hours": 4,
+      "prerequisites": [
+        "concurrency-monitor"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "concurrency-atomic",
+      "directory": "03-concurrency/atomic",
+      "path": "03-concurrency/atomic/concurrency-atomic.md",
+      "title": "CAS 与原子类",
+      "hours": 4,
+      "prerequisites": [
+        "concurrency-jmm"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "concurrency-queue",
+      "directory": "03-concurrency/juc",
+      "path": "03-concurrency/juc/concurrency-queue.md",
+      "title": "BlockingQueue 与资源边界",
+      "hours": 4,
+      "prerequisites": [
+        "concurrency-monitor",
+        "java-list"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "concurrency-thread-pool",
+      "directory": "03-concurrency/thread-pool",
+      "path": "03-concurrency/thread-pool/concurrency-thread-pool.md",
+      "title": "线程池执行流程与拒绝策略",
+      "hours": 4,
+      "prerequisites": [
+        "concurrency-threads",
+        "concurrency-queue"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "reviewed"
+    },
+    {
+      "id": "concurrency-future",
+      "directory": "03-concurrency/completable-future",
+      "path": "03-concurrency/completable-future/concurrency-future.md",
+      "title": "CompletableFuture 与超时",
+      "hours": 4,
+      "prerequisites": [
+        "concurrency-thread-pool"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "concurrency-map",
+      "directory": "03-concurrency/concurrent-collections",
+      "path": "03-concurrency/concurrent-collections/concurrency-map.md",
+      "title": "ConcurrentHashMap",
+      "hours": 4,
+      "prerequisites": [
+        "java-hashmap",
+        "concurrency-atomic"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "mysql-index",
+      "directory": "04-database/mysql/index",
+      "path": "04-database/mysql/index/mysql-index.md",
+      "title": "B+Tree 与执行计划",
+      "hours": 4,
+      "prerequisites": [
+        "db-sql"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "mysql-mvcc",
+      "directory": "04-database/mysql/isolation",
+      "path": "04-database/mysql/isolation/mysql-mvcc.md",
+      "title": "隔离级别与 MVCC",
+      "hours": 4,
+      "prerequisites": [
+        "db-jdbc"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "mysql-lock",
+      "directory": "04-database/mysql/lock",
+      "path": "04-database/mysql/lock/mysql-lock.md",
+      "title": "行锁、死锁与条件更新",
+      "hours": 4,
+      "prerequisites": [
+        "mysql-mvcc"
+      ],
+      "target": "L4",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "mysql-optimize",
+      "directory": "04-database/mysql/sql-optimization",
+      "path": "04-database/mysql/sql-optimization/mysql-optimize.md",
+      "title": "慢 SQL 与深分页",
+      "hours": 4,
+      "prerequisites": [
+        "mysql-index"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "mysql-replication",
+      "directory": "04-database/mysql/master-slave",
+      "path": "04-database/mysql/master-slave/mysql-replication.md",
+      "title": "复制与读写分离实验",
+      "hours": 4,
+      "prerequisites": [
+        "mysql-mvcc"
+      ],
+      "target": "L3",
+      "phase": 4,
+      "priority": "low",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "redis-structures",
+      "directory": "04-database/redis/data-structures",
+      "path": "04-database/redis/data-structures/redis-structures.md",
+      "title": "Redis 数据类型与编码",
+      "hours": 4,
+      "prerequisites": [
+        "java-map"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "redis-persistence",
+      "directory": "04-database/redis/persistence",
+      "path": "04-database/redis/persistence/redis-persistence.md",
+      "title": "RDB、AOF 与丢失窗口",
+      "hours": 4,
+      "prerequisites": [
+        "redis-structures"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "redis-cache",
+      "directory": "04-database/redis/cache",
+      "path": "04-database/redis/cache/redis-cache.md",
+      "title": "Cache Aside 与缓存故障",
+      "hours": 4,
+      "prerequisites": [
+        "redis-structures"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "redis-consistency",
+      "directory": "04-database/redis/cache-consistency",
+      "path": "04-database/redis/cache-consistency/redis-consistency.md",
+      "title": "缓存失效与一致性边界",
+      "hours": 4,
+      "prerequisites": [
+        "redis-cache"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "redis-ha",
+      "directory": "04-database/redis/high-availability",
+      "path": "04-database/redis/high-availability/redis-ha.md",
+      "title": "哨兵与 Cluster",
+      "hours": 4,
+      "prerequisites": [
+        "redis-persistence"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "spring-bean",
+      "directory": "05-framework/spring",
+      "path": "05-framework/spring/spring-bean.md",
+      "title": "Bean 生命周期与扩展点",
+      "hours": 4,
+      "prerequisites": [
+        "spring-intro"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "spring-aop",
+      "directory": "05-framework/spring-aop",
+      "path": "05-framework/spring-aop/spring-aop.md",
+      "title": "代理边界与切面",
+      "hours": 4,
+      "prerequisites": [
+        "java-proxy",
+        "spring-bean"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "spring-transaction",
+      "directory": "05-framework/spring-transaction",
+      "path": "05-framework/spring-transaction/spring-transaction.md",
+      "title": "事务传播与失效排查",
+      "hours": 4,
+      "prerequisites": [
+        "spring-aop",
+        "db-jdbc"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "boot-config",
+      "directory": "05-framework/spring-boot",
+      "path": "05-framework/spring-boot/boot-config.md",
+      "title": "自动配置与 Starter",
+      "hours": 4,
+      "prerequisites": [
+        "spring-bean"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "spring-mvc",
+      "directory": "05-framework/spring-mvc",
+      "path": "05-framework/spring-mvc/spring-mvc.md",
+      "title": "请求处理链",
+      "hours": 4,
+      "prerequisites": [
+        "boot-intro"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "mybatis-execution",
+      "directory": "05-framework/mybatis",
+      "path": "05-framework/mybatis/mybatis-execution.md",
+      "title": "Mapper 代理与 SQL 执行",
+      "hours": 4,
+      "prerequisites": [
+        "java-proxy",
+        "db-jdbc"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "spring-validation",
+      "directory": "05-framework/validation",
+      "path": "05-framework/validation/spring-validation.md",
+      "title": "参数与业务校验",
+      "hours": 4,
+      "prerequisites": [
+        "eng-api"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "mq-rocketmq",
+      "directory": "06-middleware/rocketmq",
+      "path": "06-middleware/rocketmq/mq-rocketmq.md",
+      "title": "RocketMQ 5 消费与可靠投递",
+      "hours": 4,
+      "prerequisites": [
+        "db-jdbc"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "mq-kafka",
+      "directory": "06-middleware/kafka",
+      "path": "06-middleware/kafka/mq-kafka.md",
+      "title": "Kafka 模型比较",
+      "hours": 4,
+      "prerequisites": [
+        "mq-rocketmq"
+      ],
+      "target": "L3",
+      "phase": 4,
+      "priority": "low",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "mq-rabbitmq",
+      "directory": "06-middleware/rabbitmq",
+      "path": "06-middleware/rabbitmq/mq-rabbitmq.md",
+      "title": "RabbitMQ 模型比较",
+      "hours": 4,
+      "prerequisites": [
+        "mq-rocketmq"
+      ],
+      "target": "L3",
+      "phase": 4,
+      "priority": "low",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "middleware-es",
+      "directory": "06-middleware/elasticsearch",
+      "path": "06-middleware/elasticsearch/middleware-es.md",
+      "title": "检索与倒排索引拓展",
+      "hours": 4,
+      "prerequisites": [
+        "mysql-index"
+      ],
+      "target": "L3",
+      "phase": 4,
+      "priority": "low",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "middleware-nginx",
+      "directory": "06-middleware/nginx",
+      "path": "06-middleware/nginx/middleware-nginx.md",
+      "title": "反向代理与入口治理",
+      "hours": 4,
+      "prerequisites": [
+        "eng-http"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-id",
+      "directory": "07-distributed-system/distributed-id",
+      "path": "07-distributed-system/distributed-id/dist-id.md",
+      "title": "全局 ID 与时钟回拨",
+      "hours": 4,
+      "prerequisites": [
+        "java-types"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-lock",
+      "directory": "07-distributed-system/distributed-lock",
+      "path": "07-distributed-system/distributed-lock/dist-lock.md",
+      "title": "Redis 锁、租约与 fencing",
+      "hours": 4,
+      "prerequisites": [
+        "redis-structures",
+        "concurrency-aqs"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-idempotency",
+      "directory": "07-distributed-system/idempotency",
+      "path": "07-distributed-system/idempotency/dist-idempotency.md",
+      "title": "事务性幂等与请求指纹",
+      "hours": 4,
+      "prerequisites": [
+        "db-jdbc",
+        "mysql-lock"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-consistency",
+      "directory": "07-distributed-system/consistency",
+      "path": "07-distributed-system/consistency/dist-consistency.md",
+      "title": "Outbox、补偿与对账",
+      "hours": 4,
+      "prerequisites": [
+        "mq-rocketmq",
+        "dist-idempotency"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-transaction",
+      "directory": "07-distributed-system/distributed-transaction",
+      "path": "07-distributed-system/distributed-transaction/dist-transaction.md",
+      "title": "AT、TCC 与 Saga 实验",
+      "hours": 4,
+      "prerequisites": [
+        "dist-consistency"
+      ],
+      "target": "L3",
+      "phase": 4,
+      "priority": "low",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-discovery",
+      "directory": "07-distributed-system/service-discovery",
+      "path": "07-distributed-system/service-discovery/dist-discovery.md",
+      "title": "注册发现与配置",
+      "hours": 4,
+      "prerequisites": [
+        "eng-http"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-balancing",
+      "directory": "07-distributed-system/load-balancing",
+      "path": "07-distributed-system/load-balancing/dist-balancing.md",
+      "title": "负载均衡与路由",
+      "hours": 4,
+      "prerequisites": [
+        "dist-discovery"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-limit",
+      "directory": "07-distributed-system/rate-limiting",
+      "path": "07-distributed-system/rate-limiting/dist-limit.md",
+      "title": "容量、限流与背压",
+      "hours": 4,
+      "prerequisites": [
+        "concurrency-thread-pool"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-breaker",
+      "directory": "07-distributed-system/circuit-breaker",
+      "path": "07-distributed-system/circuit-breaker/dist-breaker.md",
+      "title": "熔断、超时与隔离",
+      "hours": 4,
+      "prerequisites": [
+        "dist-limit",
+        "concurrency-future"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-ha",
+      "directory": "07-distributed-system/high-availability",
+      "path": "07-distributed-system/high-availability/dist-ha.md",
+      "title": "高可用与恢复目标",
+      "hours": 4,
+      "prerequisites": [
+        "dist-consistency"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "dist-design",
+      "directory": "07-distributed-system/system-design",
+      "path": "07-distributed-system/system-design/dist-design.md",
+      "title": "预扣状态、恢复与重建",
+      "hours": 4,
+      "prerequisites": [
+        "dist-consistency",
+        "dist-breaker"
+      ],
+      "target": "L4",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-patterns",
+      "directory": "08-engineering/design-patterns",
+      "path": "08-engineering/design-patterns/eng-patterns.md",
+      "title": "策略、工厂与状态机",
+      "hours": 4,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-clean",
+      "directory": "08-engineering/clean-code",
+      "path": "08-engineering/clean-code/eng-clean.md",
+      "title": "可读性与异常边界",
+      "hours": 4,
+      "prerequisites": [
+        "java-exceptions"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-solid",
+      "directory": "08-engineering/solid",
+      "path": "08-engineering/solid/eng-solid.md",
+      "title": "依赖倒置与职责划分",
+      "hours": 4,
+      "prerequisites": [
+        "java-oop"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-ddd",
+      "directory": "08-engineering/ddd",
+      "path": "08-engineering/ddd/eng-ddd.md",
+      "title": "领域规则与用例编排",
+      "hours": 4,
+      "prerequisites": [
+        "eng-solid"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-it",
+      "directory": "08-engineering/integration-testing",
+      "path": "08-engineering/integration-testing/eng-it.md",
+      "title": "真实数据库集成测试",
+      "hours": 4,
+      "prerequisites": [
+        "eng-junit",
+        "db-jdbc"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-docker",
+      "directory": "08-engineering/docker",
+      "path": "08-engineering/docker/eng-docker.md",
+      "title": "容器与 Compose",
+      "hours": 4,
+      "prerequisites": [
+        "eng-linux"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-ci",
+      "directory": "08-engineering/ci-cd",
+      "path": "08-engineering/ci-cd/eng-ci.md",
+      "title": "质量门禁与持续集成",
+      "hours": 4,
+      "prerequisites": [
+        "eng-git",
+        "eng-junit"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    },
+    {
+      "id": "eng-observe",
+      "directory": "08-engineering/observability",
+      "path": "08-engineering/observability/eng-observe.md",
+      "title": "TraceId、指标与压测证据",
+      "hours": 4,
+      "prerequisites": [
+        "eng-debug",
+        "concurrency-thread-pool"
+      ],
+      "target": "L4",
+      "phase": 3,
+      "priority": "high",
+      "practice": "按正文约束实现练习；正文尚未交付时先不启动",
+      "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
+      "content_status": "planned"
+    }
+  ]
+}

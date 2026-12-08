@@ -1,0 +1,41 @@
+# 数据库与缓存
+
+当前入口是模块规划索引。标记 planned 的主题尚无正文，不代表已学习或已验证。
+
+先看前置 ID，再选择单主题正文；个人状态统一登记在 [学习进度](../00-overview/learning-progress.md)。
+
+## 子目录
+
+- [mysql/architecture](mysql/architecture/README.md)
+- [mysql/index](mysql/index/README.md)
+- [mysql/transaction](mysql/transaction/README.md)
+- [mysql/isolation](mysql/isolation/README.md)
+- [mysql/lock](mysql/lock/README.md)
+- [mysql/sql-optimization](mysql/sql-optimization/README.md)
+- [mysql/master-slave](mysql/master-slave/README.md)
+- [mysql/jdbc](mysql/jdbc/README.md)
+- [mysql/examples](mysql/examples/README.md)
+- [redis/data-structures](redis/data-structures/README.md)
+- [redis/persistence](redis/persistence/README.md)
+- [redis/cache](redis/cache/README.md)
+- [redis/distributed-lock](redis/distributed-lock/README.md)
+- [redis/high-availability](redis/high-availability/README.md)
+- [redis/cache-consistency](redis/cache-consistency/README.md)
+- [redis/examples](redis/examples/README.md)
+
+## 主题目录
+
+| ID | 主题 | 内容 | 目标 |
+| --- | --- | --- | --- |
+| `db-sql` | [SQL 与关系建模](mysql/architecture/README.md) | planned | L3 |
+| `db-jdbc` | [JDBC 与本地事务](mysql/jdbc/README.md) | planned | L3 |
+| `mysql-index` | [B+Tree 与执行计划](mysql/index/README.md) | planned | L3 |
+| `mysql-mvcc` | [隔离级别与 MVCC](mysql/isolation/README.md) | planned | L3 |
+| `mysql-lock` | [行锁、死锁与条件更新](mysql/lock/README.md) | planned | L4 |
+| `mysql-optimize` | [慢 SQL 与深分页](mysql/sql-optimization/README.md) | planned | L3 |
+| `mysql-replication` | [复制与读写分离实验](mysql/master-slave/README.md) | planned | L3 |
+| `redis-structures` | [Redis 数据类型与编码](redis/data-structures/README.md) | planned | L3 |
+| `redis-persistence` | [RDB、AOF 与丢失窗口](redis/persistence/README.md) | planned | L3 |
+| `redis-cache` | [Cache Aside 与缓存故障](redis/cache/README.md) | planned | L3 |
+| `redis-consistency` | [缓存失效与一致性边界](redis/cache-consistency/README.md) | planned | L3 |
+| `redis-ha` | [哨兵与 Cluster](redis/high-availability/README.md) | planned | L3 |

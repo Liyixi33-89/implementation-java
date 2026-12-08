@@ -1,0 +1,32 @@
+# Spring 生态
+
+当前入口是模块规划索引。标记 planned 的主题尚无正文，不代表已学习或已验证。
+
+先看前置 ID，再选择单主题正文；个人状态统一登记在 [学习进度](../00-overview/learning-progress.md)。
+
+## 子目录
+
+- [spring](spring/README.md)
+- [spring-boot](spring-boot/README.md)
+- [spring-mvc](spring-mvc/README.md)
+- [spring-aop](spring-aop/README.md)
+- [spring-transaction](spring-transaction/README.md)
+- [mybatis](mybatis/README.md)
+- [validation](validation/README.md)
+- [security](security/README.md)
+- [examples](examples/README.md)
+
+## 主题目录
+
+| ID | 主题 | 内容 | 目标 |
+| --- | --- | --- | --- |
+| `spring-intro` | [依赖注入与模块边界](spring/README.md) | planned | L3 |
+| `boot-intro` | [Spring Boot 最小业务闭环](spring-boot/README.md) | planned | L3 |
+| `eng-security` | [认证、权限与敏感信息](security/README.md) | planned | L3 |
+| `spring-bean` | [Bean 生命周期与扩展点](spring/README.md) | planned | L3 |
+| `spring-aop` | [代理边界与切面](spring-aop/README.md) | planned | L3 |
+| `spring-transaction` | [事务传播与失效排查](spring-transaction/README.md) | planned | L3 |
+| `boot-config` | [自动配置与 Starter](spring-boot/README.md) | planned | L3 |
+| `spring-mvc` | [请求处理链](spring-mvc/README.md) | planned | L3 |
+| `mybatis-execution` | [Mapper 代理与 SQL 执行](mybatis/README.md) | planned | L3 |
+| `spring-validation` | [参数与业务校验](validation/README.md) | planned | L3 |

@@ -1,0 +1,42 @@
+# 工程能力
+
+当前入口是模块规划索引。标记 planned 的主题尚无正文，不代表已学习或已验证。
+
+先看前置 ID，再选择单主题正文；个人状态统一登记在 [学习进度](../00-overview/learning-progress.md)。
+
+## 子目录
+
+- [design-patterns](design-patterns/README.md)
+- [clean-code](clean-code/README.md)
+- [solid](solid/README.md)
+- [ddd](ddd/README.md)
+- [unit-testing](unit-testing/README.md)
+- [integration-testing](integration-testing/README.md)
+- [git](git/README.md)
+- [maven](maven/README.md)
+- [linux](linux/README.md)
+- [network](network/README.md)
+- [docker](docker/README.md)
+- [ci-cd](ci-cd/README.md)
+- [observability](observability/README.md)
+- [code-review](code-review/README.md)
+
+## 主题目录
+
+| ID | 主题 | 内容 | 目标 |
+| --- | --- | --- | --- |
+| `eng-git` | [Git 基本工作流](git/README.md) | planned | L3 |
+| `eng-maven` | [Maven 生命周期与依赖](maven/README.md) | planned | L3 |
+| `eng-linux` | [Linux 日志与进程诊断](linux/README.md) | planned | L3 |
+| `eng-http` | [HTTP 与 REST API](network/README.md) | planned | L3 |
+| `eng-junit` | [测试用例与 JUnit 思维](unit-testing/README.md) | planned | L3 |
+| `eng-api` | [接口契约与输入校验](network/README.md) | planned | L3 |
+| `eng-debug` | [调试与问题复盘](code-review/README.md) | planned | L3 |
+| `eng-patterns` | [策略、工厂与状态机](design-patterns/README.md) | planned | L3 |
+| `eng-clean` | [可读性与异常边界](clean-code/README.md) | planned | L3 |
+| `eng-solid` | [依赖倒置与职责划分](solid/README.md) | planned | L3 |
+| `eng-ddd` | [领域规则与用例编排](ddd/README.md) | planned | L3 |
+| `eng-it` | [真实数据库集成测试](integration-testing/README.md) | planned | L3 |
+| `eng-docker` | [容器与 Compose](docker/README.md) | planned | L3 |
+| `eng-ci` | [质量门禁与持续集成](ci-cd/README.md) | planned | L3 |
+| `eng-observe` | [TraceId、指标与压测证据](observability/README.md) | planned | L4 |

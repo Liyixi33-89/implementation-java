@@ -1,0 +1,61 @@
+# Java Backend Growth · Java 后端进阶工程知识库
+
+从初级到中级：**理解原理、独立负责模块、定位复杂问题**。目录按技术分类，学习按能力递进；不是靠文档数量或框架数量证明能力。
+
+仓库：<https://github.com/Liyixi33-89/implementation-java>。本地直接使用当前根目录，不额外嵌套 `java-backend-growth/`。
+
+## 从这里开始
+
+1. [能力路线](00-overview/learning-roadmap.md) → [能力矩阵](00-overview/competency-matrix.md)。
+2. [第一阶段详细清单](01-java-core/foundation-checklist.md) → [每周执行计划](00-overview/weekly-plan.md)。
+3. 阅读单主题文档，运行示例，完成练习及验收，再记录 [学习进度](00-overview/learning-progress.md)。
+4. 通过基础 Gate 后进入 [项目入口](09-projects/README.md)，先单体、再分布式。
+
+## 三层结构
+
+| 层 | 内容 | 解决的问题 |
+| --- | --- | --- |
+| Knowledge | 单主题正文、概念索引、官方资料 | 是什么、为什么、怎么运行 |
+| Practice | Java 示例、练习、项目代码、测试与故障演练 | 能否实现、能否修复 |
+| Competency | 能力矩阵、进度、证据、复盘、面试表达 | 是否达到岗位要求 |
+
+## 模块导航
+
+| 目录 | 范围 |
+| --- | --- |
+| [00-overview](00-overview/README.md) | 总路线、周计划、主题目录、术语、进度 |
+| [01-java-core](01-java-core/README.md) | 语法、OOP、集合、泛型、异常、IO、反射、注解、Stream |
+| [02-jvm](02-jvm/README.md) | 运行时数据区、类加载、GC、调优、故障分析 |
+| [03-concurrency](03-concurrency/README.md) | 线程、JMM、锁、JUC、线程池、异步编排 |
+| [04-database](04-database/README.md) | MySQL、Redis 与数据访问基础 |
+| [05-framework](05-framework/README.md) | Spring、Boot、MVC、事务、MyBatis、安全 |
+| [06-middleware](06-middleware/README.md) | RocketMQ 主线；Kafka、RabbitMQ、ES、Nginx 拓展 |
+| [07-distributed-system](07-distributed-system/README.md) | 幂等、ID、锁、一致性、限流、熔断、系统设计 |
+| [08-engineering](08-engineering/README.md) | 测试、Git、Maven、Linux、HTTP、Docker、可观测性 |
+| [09-projects](09-projects/README.md) | 订单管理、高并发订单、任务调度；配置平台拓展 |
+| [10-interview](10-interview/README.md) | 主题追问、场景题、项目表达 |
+| [11-resources](11-resources/README.md) | 书籍、官方文档、源码、工具 |
+| [.ai](.ai/README.md) | Agent 规则、提示词、十二节文档模板 |
+
+## 当前交付边界
+
+这是知识库初始版本：完整目录与索引、Java 基础详细清单、代表性单主题正文、JDK 21 零依赖示例及自动校验。未写正文的主题明确标记 planned，项目目录提供需求/架构/测试/报告入口与最小代码，不冒充完整系统。
+
+`docs/` 保留早期路线和两份评审大纲，作为历史参考；其中预扣恢复、幂等独立事务、QPS 示例、重叠排期等尚有风险，见 [历史方案边界登记](09-projects/legacy-review.md)。**不要直接把历史文件当已验证实施协议**。
+
+## 本地验证
+
+需要 Python 3.10+、JDK 21；无需 pip、Maven 或 Docker 即可运行初始检查：
+
+```powershell
+python -B scripts/validate_kb.py
+python -B scripts/run_examples.py
+```
+
+校验元数据、ID/前置关系、相对链接、学习状态、索引和 Markdown 结构；编译运行所有登记的 Java 示例。测试产物使用系统临时目录并自动清理。
+
+## Agent 与贡献
+
+Claude Code/Cursor 等先读 [AGENTS.md](AGENTS.md)，再按模块索引检索；其他工具不会自动加载所有规则时，请主动指定此文件。[贡献规范](CONTRIBUTING.md) 定义新增主题、练习、证据与评审流程。
+
+进度默认全部 `not-started / L0`。示例测试通过只证明代码行为，不替用户完成验收；压测报告未执行前只能记录“未测”。

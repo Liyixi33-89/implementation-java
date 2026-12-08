@@ -1,0 +1,36 @@
+# 分布式任务调度平台
+
+目标：阶段四选做，主订单项目验收后实施。完整系统状态：planned；当前已提供最小规则代码，不冒充项目完成。
+
+业务范围：任务注册、有限执行、重试、运行日志、超时、租约/fencing 与恢复。
+
+架构方向：先单进程任务状态机，再 DB 抢占与租约；旧执行者失去 token 后不得提交结果。
+
+## 当前代码
+
+[代码入口](code/README.md)：`TaskLeaseDemo.java`；统一脚本编译运行其断言。
+
+## 项目文档
+
+- [01-requirements/product-requirements.md](01-requirements/product-requirements.md)
+- [01-requirements/business-rules.md](01-requirements/business-rules.md)
+- [02-architecture/architecture.md](02-architecture/architecture.md)
+- [02-architecture/database-design.md](02-architecture/database-design.md)
+- [02-architecture/api-design.md](02-architecture/api-design.md)
+- [03-implementation/phase-01-basic.md](03-implementation/phase-01-basic.md)
+- [03-implementation/phase-02-order.md](03-implementation/phase-02-order.md)
+- [03-implementation/phase-03-inventory.md](03-implementation/phase-03-inventory.md)
+- [03-implementation/phase-04-mq.md](03-implementation/phase-04-mq.md)
+- [03-implementation/phase-05-optimization.md](03-implementation/phase-05-optimization.md)
+- [04-testing/test-cases.md](04-testing/test-cases.md)
+- [04-testing/concurrency-test.md](04-testing/concurrency-test.md)
+- [04-testing/failure-test.md](04-testing/failure-test.md)
+- [05-review/technical-decisions.md](05-review/technical-decisions.md)
+- [05-review/problems-and-solutions.md](05-review/problems-and-solutions.md)
+- [05-review/interview-summary.md](05-review/interview-summary.md)
+- [06-reports/benchmark-report.md](06-reports/benchmark-report.md)
+- [06-reports/retrospective.md](06-reports/retrospective.md)
+
+## Gate
+
+规则 Demo 通过 → 独立编码与边界测试 → 真实持久层/协议 → 并发/故障 → 实际报告。每步需证据；最小代码通过不自动标 completed。

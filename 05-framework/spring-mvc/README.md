@@ -1,0 +1,6 @@
+# Spring 生态 / spring-mvc
+
+[返回模块](../README.md)
+
+- `spring-mvc` — 请求处理链（planned，目标 L3）
+  - 前置：boot-intro；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。

@@ -1,0 +1,35 @@
+# 分布式系统
+
+当前入口是模块规划索引。标记 planned 的主题尚无正文，不代表已学习或已验证。
+
+先看前置 ID，再选择单主题正文；个人状态统一登记在 [学习进度](../00-overview/learning-progress.md)。
+
+## 子目录
+
+- [distributed-id](distributed-id/README.md)
+- [distributed-lock](distributed-lock/README.md)
+- [distributed-transaction](distributed-transaction/README.md)
+- [consistency](consistency/README.md)
+- [idempotency](idempotency/README.md)
+- [service-discovery](service-discovery/README.md)
+- [load-balancing](load-balancing/README.md)
+- [rate-limiting](rate-limiting/README.md)
+- [circuit-breaker](circuit-breaker/README.md)
+- [high-availability](high-availability/README.md)
+- [system-design](system-design/README.md)
+
+## 主题目录
+
+| ID | 主题 | 内容 | 目标 |
+| --- | --- | --- | --- |
+| `dist-id` | [全局 ID 与时钟回拨](distributed-id/README.md) | planned | L3 |
+| `dist-lock` | [Redis 锁、租约与 fencing](distributed-lock/README.md) | planned | L3 |
+| `dist-idempotency` | [事务性幂等与请求指纹](idempotency/README.md) | planned | L3 |
+| `dist-consistency` | [Outbox、补偿与对账](consistency/README.md) | planned | L3 |
+| `dist-transaction` | [AT、TCC 与 Saga 实验](distributed-transaction/README.md) | planned | L3 |
+| `dist-discovery` | [注册发现与配置](service-discovery/README.md) | planned | L3 |
+| `dist-balancing` | [负载均衡与路由](load-balancing/README.md) | planned | L3 |
+| `dist-limit` | [容量、限流与背压](rate-limiting/README.md) | planned | L3 |
+| `dist-breaker` | [熔断、超时与隔离](circuit-breaker/README.md) | planned | L3 |
+| `dist-ha` | [高可用与恢复目标](high-availability/README.md) | planned | L3 |
+| `dist-design` | [预扣状态、恢复与重建](system-design/README.md) | planned | L4 |
