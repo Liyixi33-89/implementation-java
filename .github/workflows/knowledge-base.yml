@@ -1,0 +1,30 @@
+name: knowledge-base
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Knowledge base structure
+        run: python -B scripts/validate_kb.py
+
+      - name: Compile and run examples
+        run: python -B scripts/run_examples.py
+
+      - name: Gate negative tests
+        run: python -B scripts/test_validate_kb.py

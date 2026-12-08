@@ -7,9 +7,10 @@
 ## 从这里开始
 
 1. [能力路线](00-overview/learning-roadmap.md) → [能力矩阵](00-overview/competency-matrix.md)。
-2. [第一阶段详细清单](01-java-core/foundation-checklist.md) → [每周执行计划](00-overview/weekly-plan.md)。
-3. 阅读单主题文档，运行示例，完成练习及验收，再记录 [学习进度](00-overview/learning-progress.md)。
-4. 通过基础 Gate 后进入 [项目入口](09-projects/README.md)，先单体、再分布式。
+2. [起步诊断与启动条件](00-overview/start-diagnostic.md)：先做 12 题诊断，再定起点。
+3. [第一阶段详细清单](01-java-core/foundation-checklist.md) → [每周执行计划](00-overview/weekly-plan.md)。
+4. 阅读单主题文档，运行示例，完成练习及验收，再记录 [学习进度](00-overview/learning-progress.md)。
+5. 通过基础 Gate 后进入 [项目入口](09-projects/README.md)，先单体、再分布式。
 
 ## 三层结构
 
@@ -50,9 +51,11 @@
 ```powershell
 python -B scripts/validate_kb.py
 python -B scripts/run_examples.py
+python -B scripts/test_validate_kb.py
+python -B scripts/test_rule_contracts.py
 ```
 
-校验元数据、ID/前置关系、相对链接、学习状态、索引和 Markdown 结构；编译运行所有登记的 Java 示例。测试产物使用系统临时目录并自动清理。
+校验元数据、ID/前置关系、相对链接、学习状态、索引、Markdown 结构与规则契约；编译运行所有登记的 Java 示例；并验证门禁本身会把违规样本判为失败。测试产物使用系统临时目录并自动清理。CI 在 `.github/workflows/knowledge-base.yml` 中执行同样三项。
 
 ## Agent 与贡献
 

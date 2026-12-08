@@ -14,6 +14,11 @@ SECTIONS = ['学习目标', '前置知识', '核心概念', '底层原理', '执
 IGNORED = {'.git', '.session_tmps', '__pycache__'}
 REQUIRED_METADATA = {'title', 'id', 'category', 'level', 'content_status', 'verification',
                      'priority', 'prerequisites', 'tags', 'estimated_hours'}
+GRADES = {f'L{i}' for i in range(5)}
+RULES = ['documentation.md', 'code-style.md', 'learning-mode.md', 'review-mode.md']
+PROMPTS = ['explain-topic.md', 'generate-example.md', 'generate-exercise.md', 'review-knowledge.md']
+TEMPLATES = ['knowledge-template.md', 'project-template.md', 'review-template.md']
+GITIGNORE_ENTRIES = ['*.class', '*.hprof', '__pycache__/', '.session_tmps/', 'target/']
 
 
 def metadata(text: str) -> dict[str, str]:
@@ -119,6 +124,42 @@ def main() -> int:
                 errors.append(f'{ident}: completed with no knowledge body')
     if set(rows) != set(index):
         errors.append('progress IDs do not match catalog')
+    for name in RULES:
+        path = ROOT / '.ai/rules' / name
+        if not path.is_file() or len(path.read_text(encoding='utf-8-sig').strip()) < 400:
+            errors.append(f'rule too thin or missing: {name}')
+    for name in PROMPTS:
+        path = ROOT / '.ai/prompts' / name
+        if not path.is_file() or len(path.read_text(encoding='utf-8-sig').strip()) < 400:
+            errors.append(f'prompt too thin or missing: {name}')
+    for name in TEMPLATES:
+        if not (ROOT / '.ai/templates' / name).is_file():
+            errors.append(f'missing template: {name}')
+    for name in ['AGENTS.md', '.gitattributes', '.github/workflows/knowledge-base.yml',
+                 '00-overview/start-diagnostic.md']:
+        if not (ROOT / name).is_file():
+            errors.append(f'missing required file: {name}')
+    ignore = ROOT / '.gitignore'
+    if not ignore.is_file():
+        errors.append('missing .gitignore')
+    else:
+        lines = {line.strip() for line in ignore.read_text(encoding='utf-8-sig').splitlines()}
+        for entry in GITIGNORE_ENTRIES:
+            if entry not in lines:
+                errors.append(f'.gitignore missing {entry}')
+    catalog_ids = set(index)
+    categories = {Path(item['directory']).parts[0].split('-', 1)[1] for item in items}
+    for name in RULES + PROMPTS + TEMPLATES:
+        folder = 'rules' if name in RULES else 'prompts' if name in PROMPTS else 'templates'
+        path = ROOT / '.ai' / folder / name
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding='utf-8-sig')
+        for ident in re.findall(r'`([a-z][a-z0-9]*(?:-[a-z0-9]+)+)`', text):
+            if ident in categories or ident in {'not-started', 'reviewing', 'practicing'}:
+                continue
+            if ident not in catalog_ids:
+                errors.append(f'{name}: references unknown ID {ident}')
 
     checked = 0
     for path in ROOT.rglob('*.md'):
