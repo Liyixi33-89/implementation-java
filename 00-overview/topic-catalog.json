@@ -29,7 +29,7 @@
       "priority": "high",
       "practice": "实现输入校验与批量计算",
       "acceptance": "覆盖空输入、非法参数和终止条件",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-oop",
@@ -45,7 +45,7 @@
       "priority": "high",
       "practice": "用接口隔离支付渠道",
       "acceptance": "替换实现不修改业务编排",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-equality",
@@ -77,7 +77,7 @@
       "priority": "high",
       "practice": "设计不可变订单明细快照",
       "acceptance": "解释浅不可变和可变 List 的风险",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-strings",
@@ -93,7 +93,7 @@
       "priority": "high",
       "practice": "实现日志脱敏与格式化",
       "acceptance": "理解不可变、equals 与字符串拼接边界",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-list",
@@ -125,7 +125,7 @@
       "priority": "high",
       "practice": "按订单号去重、检测冲突",
       "acceptance": "覆盖重复键、null、哈希冲突",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-hashmap",
@@ -141,7 +141,7 @@
       "priority": "high",
       "practice": "追踪 put 与 resize 调用链",
       "acceptance": "按 JDK 21 解释容量、阈值与线程不安全",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-ordering",

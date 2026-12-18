@@ -1,9 +1,15 @@
-﻿{
+{
   "jdk_release": 21,
   "examples": [
     {"path": "01-java-core/examples/NumericDemo.java", "main": "NumericDemo", "topic": "java-types"},
+    {"path": "01-java-core/examples/ControlFlowDemo.java", "main": "ControlFlowDemo", "topic": "java-control"},
+    {"path": "01-java-core/examples/StringDemo.java", "main": "StringDemo", "topic": "java-strings"},
+    {"path": "01-java-core/examples/OopDemo.java", "main": "OopDemo", "topic": "java-oop"},
     {"path": "01-java-core/examples/EqualityDemo.java", "main": "EqualityDemo", "topic": "java-equality"},
+    {"path": "01-java-core/examples/RecordDemo.java", "main": "RecordDemo", "topic": "java-records"},
     {"path": "01-java-core/examples/CollectionsDemo.java", "main": "CollectionsDemo", "topic": "java-list"},
+    {"path": "01-java-core/examples/MapDemo.java", "main": "MapDemo", "topic": "java-map"},
+    {"path": "01-java-core/examples/HashMapDemo.java", "main": "HashMapDemo", "topic": "java-hashmap"},
     {"path": "03-concurrency/examples/ThreadPoolDemo.java", "main": "ThreadPoolDemo", "topic": "concurrency-thread-pool"},
     {"path": "09-projects/project-01-order-system/code/OrderLifecycleDemo.java", "main": "OrderLifecycleDemo", "project": "project-01-order-system"},
     {"path": "09-projects/project-02-high-concurrency-order/code/ReservationDemo.java", "main": "ReservationDemo", "project": "project-02-high-concurrency-order"},

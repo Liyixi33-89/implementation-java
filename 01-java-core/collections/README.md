@@ -2,13 +2,12 @@
 
 [返回模块](../README.md)
 
-- `java-list` — [List 与安全遍历](java-list.md)（reviewed）
-  - 前置：java-oop；预计 3h；练习：实现购物车过滤和批量删除。
-- `java-map` — Map、Set 与业务去重（planned，目标 L3）
-  - 前置：java-equality；预计 3h；练习：按订单号去重、检测冲突。
-- `java-hashmap` — HashMap 寻址与扩容（planned，目标 L3）
-  - 前置：java-map；预计 4h；练习：追踪 put 与 resize 调用链。
-- `java-ordering` — Comparator 与有序集合（planned，目标 L3）
-  - 前置：java-map；预计 2h；练习：金额加订单号稳定排序。
-- `java-lru` — LinkedHashMap 与 LRU（planned，目标 L3）
-  - 前置：java-map；预计 2h；练习：实现有限容量 LRU。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `java-list` [List 与安全遍历](java-list.md) | reviewed | java-oop | L3 |
+| `java-map` [Map、Set 与业务去重](java-map.md) | reviewed | java-equality | L3 |
+| `java-hashmap` [HashMap 寻址与扩容](java-hashmap.md) | reviewed | java-map | L3 |
+| `java-ordering` Comparator 与有序集合 | planned | java-map | L3 |
+| `java-lru` LinkedHashMap 与 LRU | planned | java-map | L3 |
+
+后两项尚未撰写正文，按 `CONTRIBUTING.md` 补齐后再更新本表。[第一阶段清单](../foundation-checklist.md) · [示例](../examples/README.md)

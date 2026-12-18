@@ -26,6 +26,14 @@
 
 规则现状：四份规则各约 2200-2700 字符，含输入输出、分级处理、禁止项；四份提示词各约 1250-1410 字符，含步骤与输出格式；另有 `.gitignore`、`.gitattributes`、CI 工作流与起步诊断。
 
+## 基础阶段补充（2026-12-18）
+
+新增 6 篇正文与 6 个示例：`java-control`、`java-oop`、`java-records`、`java-strings`、`java-map`、`java-hashmap`。
+
+`python -B scripts/run_examples.py`：14/14 通过（`javac 21.0.12.1`）。过程中修正自身缺陷：`MapDemo` 先放入 null 再 `Map.copyOf` 触发 NPE（改为断言 copyOf 拒绝 null），以及同一作用域重复声明局部变量。`validate_kb.py` 通过：89 主题中 10 篇正文、79 篇 planned、14 个示例。
+
+个人进度仍全部 `not-started / L0`——示例通过不等于学习者验收。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。
