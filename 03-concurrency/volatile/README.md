@@ -2,5 +2,10 @@
 
 [返回模块](../README.md)
 
-- `concurrency-jmm` — JMM、happens-before 与 volatile（planned，目标 L3）
-  - 前置：concurrency-threads；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `concurrency-jmm` [JMM、happens-before 与 volatile](concurrency-jmm.md) | reviewed | concurrency-threads | L3 |
+
+示例：[JmmDemo](../examples/JmmDemo.java)。
+
+JMM 主文档在此；`02-jvm/memory-model` 只作交叉引用，不重复正文。

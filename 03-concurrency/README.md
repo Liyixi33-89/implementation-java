@@ -22,8 +22,8 @@
 | ID | 主题 | 内容 | 目标 |
 | --- | --- | --- | --- |
 | `concurrency-threads` | [线程状态与任务模型](thread-basics/README.md) | planned | L3 |
-| `concurrency-jmm` | [JMM、happens-before 与 volatile](volatile/README.md) | planned | L3 |
-| `concurrency-monitor` | [synchronized 与监视器](synchronized/README.md) | planned | L3 |
+| `concurrency-jmm` | [JMM、happens-before 与 volatile](volatile/concurrency-jmm.md) | reviewed | L3 |
+| `concurrency-monitor` | [synchronized 与监视器](synchronized/concurrency-monitor.md) | reviewed | L3 |
 | `concurrency-aqs` | [AQS 与 ReentrantLock](locks/README.md) | planned | L3 |
 | `concurrency-atomic` | [CAS 与原子类](atomic/README.md) | planned | L3 |
 | `concurrency-queue` | [BlockingQueue 与资源边界](juc/README.md) | planned | L3 |

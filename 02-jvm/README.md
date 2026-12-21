@@ -18,8 +18,8 @@
 
 | ID | 主题 | 内容 | 目标 |
 | --- | --- | --- | --- |
-| `jvm-memory` | [运行时数据区](runtime-data-area/README.md) | planned | L3 |
+| `jvm-memory` | [运行时数据区](runtime-data-area/jvm-memory.md) | reviewed | L3 |
 | `jvm-loading` | [类加载与双亲委派](class-loading/README.md) | planned | L3 |
-| `jvm-gc` | [GC Roots、G1 与回收流程](garbage-collection/README.md) | planned | L3 |
+| `jvm-gc` | [GC Roots、G1 与回收流程](garbage-collection/jvm-gc.md) | reviewed | L3 |
 | `jvm-tuning` | [GC 日志与调优](jvm-tuning/README.md) | planned | L3 |
 | `jvm-oom` | [OOM 与引用链排查](troubleshooting/README.md) | planned | L4 |

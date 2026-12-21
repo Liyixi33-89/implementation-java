@@ -2,8 +2,10 @@
 
 [返回模块](../README.md)
 
-[ThreadPoolDemo.java](ThreadPoolDemo.java)：有界队列、核心线程、最大线程、拒绝与退出的确定时序测试。
+| 示例 | 主题 | 覆盖点 |
+| --- | --- | --- |
+| [ThreadPoolDemo](ThreadPoolDemo.java) | concurrency-thread-pool | 有界队列、核心/最大线程、拒绝、退出 |
+| [JmmDemo](JmmDemo.java) | concurrency-jmm | volatile 可见性、start/join/CountDownLatch happens-before、final 发布 |
+| [MonitorDemo](MonitorDemo.java) | concurrency-monitor | 互斥、可重入、wait/notify 守卫、BLOCKED 状态 |
 
-`java 03-concurrency/examples/ThreadPoolDemo.java`
-
-采用 CountDownLatch 控制时序，有等待超时和 finally 关闭；不是压测，不提供吞吐量结论。[主题正文](../thread-pool/concurrency-thread-pool.md)包含独立练习和原理追问。
+JDK 21，直接运行 `java 03-concurrency/examples/MonitorDemo.java`，或根目录 `python -B scripts/run_examples.py`。示例用锁存器与超时控制时序，不做性能压测。

@@ -66,6 +66,14 @@
 
 `validate_kb.py` 通过：89 主题中 35 篇正文、54 篇 planned、39 个示例；**阶段一 34 个主题全部有正文**；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段二第一批（2026-12-21）
+
+新增 6 篇正文与 6 个示例：`jvm-memory`、`jvm-gc`、`concurrency-jmm`、`concurrency-monitor`、`mysql-index`、`mysql-mvcc`（示例位于 `02-jvm/examples/`、`03-concurrency/examples/`、`04-database/mysql/examples/`）。
+
+`python -B scripts/run_examples.py`：45/45 通过（`javac 21.0.12.1`）。过程中修正 `IndexDemo` 范围查询期望顺序、`JmmDemo` 改用真实 `volatile` 字段并清理未使用变量、`MonitorDemo` 用持锁线程 sleep 而非 wait 来验证 BLOCKED 状态。
+
+`validate_kb.py` 通过：89 主题中 41 篇正文、48 篇 planned、45 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

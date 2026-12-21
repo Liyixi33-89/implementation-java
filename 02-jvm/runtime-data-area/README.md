@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `jvm-memory` — 运行时数据区（planned，目标 L3）
-  - 前置：java-oop；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `jvm-memory` [运行时数据区](jvm-memory.md) | reviewed | java-oop | L3 |
+
+示例：[JvmMemoryDemo](../examples/JvmMemoryDemo.java)。后续：`jvm-gc`（GC 与回收流程）。
