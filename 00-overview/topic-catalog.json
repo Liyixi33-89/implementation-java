@@ -221,7 +221,7 @@
       "priority": "high",
       "practice": "流式处理 UTF-8 CSV",
       "acceptance": "覆盖中文、空行、文件不存在与资源关闭",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-nio",
@@ -237,7 +237,7 @@
       "priority": "high",
       "practice": "比较阻塞 IO 与 Selector 流程",
       "acceptance": "不把非阻塞等同异步、说明 buffer 状态",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-reflection",
@@ -253,7 +253,7 @@
       "priority": "high",
       "practice": "基于白名单调用策略实现",
       "acceptance": "覆盖方法不存在、InvocationTargetException",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-annotations",
@@ -269,7 +269,7 @@
       "priority": "high",
       "practice": "实现只读字段注解扫描",
       "acceptance": "说明 Retention、Target、Inherited 范围",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-proxy",
@@ -285,7 +285,7 @@
       "priority": "high",
       "practice": "给接口调用增加耗时记录",
       "acceptance": "解释接口代理、异常透传、Object 方法处理",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-spi",
@@ -301,7 +301,7 @@
       "priority": "high",
       "practice": "加载两个插件实现",
       "acceptance": "解释 providers 文件及加载失败",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-lambda",

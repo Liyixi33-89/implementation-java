@@ -2,7 +2,9 @@
 
 [返回模块](../README.md)
 
-- `java-io` — 文件 IO 与字符编码（planned，目标 L3）
-  - 前置：java-exceptions；预计 3h；练习：流式处理 UTF-8 CSV。
-- `java-nio` — Path、Files 与 NIO 模型（planned，目标 L3）
-  - 前置：java-io；预计 3h；练习：比较阻塞 IO 与 Selector 流程。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `java-io` [文件 IO 与字符编码](java-io.md) | reviewed | java-exceptions | L3 |
+| `java-nio` [Path、Files 与 NIO 模型](java-nio.md) | reviewed | java-io | L3 |
+
+示例：[IoDemo](../examples/IoDemo.java) · [NioDemo](../examples/NioDemo.java)。示例会创建临时文件并在结束时清理。

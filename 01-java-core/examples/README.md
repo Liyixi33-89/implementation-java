@@ -20,6 +20,12 @@
 | [OptionalDemo](OptionalDemo.java) | java-optional | orElse 与 orElseGet、map/filter、orElseThrow |
 | [OrderingDemo](OrderingDemo.java) | java-ordering | 比较器链、溢出反例、稳定排序、TreeSet 一致性 |
 | [LruDemo](LruDemo.java) | java-lru | 访问顺序、淘汰、覆盖、容量校验 |
+| [IoDemo](IoDemo.java) | java-io | UTF-8 CSV 流式、空行、文件不存在、坏行 |
+| [NioDemo](NioDemo.java) | java-nio | Files/Path、ByteBuffer 状态、FileChannel、Selector、map |
+| [ReflectionDemo](ReflectionDemo.java) | java-reflection | 白名单调用、方法不存在、InvocationTargetException |
+| [AnnotationDemo](AnnotationDemo.java) | java-annotations | 运行时扫描、Retention、Target、Inherited |
+| [ProxyDemo](ProxyDemo.java) | java-proxy | 接口代理、耗时记录、异常透传、Object 方法 |
+| [SpiDemo](SpiDemo.java) | java-spi | ServiceLoader providers、缺失配置、ServiceConfigurationError |
 
 需要 JDK 21。单个运行 `java 01-java-core/examples/NumericDemo.java`，全部运行 `python -B scripts/run_examples.py`。
 

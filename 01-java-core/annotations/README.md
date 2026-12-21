@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `java-annotations` — 注解与运行时解析（planned，目标 L3）
-  - 前置：java-reflection；预计 2h；练习：实现只读字段注解扫描。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `java-annotations` [注解与运行时解析](java-annotations.md) | reviewed | java-reflection | L3 |
+
+示例：[AnnotationDemo](../examples/AnnotationDemo.java)。
