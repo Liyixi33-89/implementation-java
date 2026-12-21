@@ -50,6 +50,14 @@
 
 `validate_kb.py` 通过：89 主题中 23 篇正文、66 篇 planned、27 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段一第四批（2026-12-21，工程类）
+
+新增 7 篇正文与 7 个示例：`eng-http`、`eng-api`、`eng-junit`、`eng-debug`、`eng-git`、`eng-maven`、`eng-linux`（示例位于 `08-engineering/examples/`）。
+
+`python -B scripts/run_examples.py`：34/34 通过（`javac 21.0.12.1`）。过程中修正 `DebugDemo` 的 for 循环语法与断言方向、`MavenDemo` 的最近优先仲裁期望（应选直接依赖 2.0）、`GitDemo` 的泛型拼写与冲突模型简化。
+
+`validate_kb.py` 通过：89 主题中 30 篇正文、59 篇 planned、34 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

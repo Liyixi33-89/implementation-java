@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `eng-debug` — 调试与问题复盘（planned，目标 L3）
-  - 前置：java-exceptions, eng-junit；预计 2h；练习：复现一项 Bug 并写根因证据。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `eng-debug` [调试与问题复盘](eng-debug.md) | reviewed | java-exceptions, eng-junit | L3 |
+
+示例：[DebugDemo](../examples/DebugDemo.java)。另见 [初始验证记录](initial-validation.md)。

@@ -2,5 +2,10 @@
 
 [返回模块](../README.md)
 
-- `eng-junit` — 测试用例与 JUnit 思维（planned，目标 L3）
-  - 前置：java-exceptions；预计 3h；练习：为订单规则写参数化测试。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `eng-junit` [测试用例与 JUnit 思维](eng-junit.md) | reviewed | java-exceptions | L3 |
+
+示例：[JUnitDemo](../examples/JUnitDemo.java)。
+
+见 [集成测试](../integration-testing/README.md)（`eng-it`，planned）了解单元测试与集成测试的分工。

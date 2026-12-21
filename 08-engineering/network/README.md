@@ -2,7 +2,9 @@
 
 [返回模块](../README.md)
 
-- `eng-http` — HTTP 与 REST API（planned，目标 L3）
-  - 前置：无；预计 3h；练习：设计订单查询和错误响应。
-- `eng-api` — 接口契约与输入校验（planned，目标 L3）
-  - 前置：eng-http, java-exceptions；预计 2h；练习：定义创建订单 DTO 和错误码。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `eng-http` [HTTP 与 REST API](eng-http.md) | reviewed | 无 | L3 |
+| `eng-api` [接口契约与输入校验](eng-api.md) | reviewed | eng-http, java-exceptions | L3 |
+
+示例：[HttpDemo](../examples/HttpDemo.java) · [ApiDemo](../examples/ApiDemo.java)。

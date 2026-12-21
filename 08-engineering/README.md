@@ -6,6 +6,7 @@
 
 ## 子目录
 
+- [examples](examples/README.md) — 工程示例（JDK 21，可直接运行）
 - [design-patterns](design-patterns/README.md)
 - [clean-code](clean-code/README.md)
 - [solid](solid/README.md)
@@ -25,13 +26,13 @@
 
 | ID | 主题 | 内容 | 目标 |
 | --- | --- | --- | --- |
-| `eng-git` | [Git 基本工作流](git/README.md) | planned | L3 |
-| `eng-maven` | [Maven 生命周期与依赖](maven/README.md) | planned | L3 |
-| `eng-linux` | [Linux 日志与进程诊断](linux/README.md) | planned | L3 |
-| `eng-http` | [HTTP 与 REST API](network/README.md) | planned | L3 |
-| `eng-junit` | [测试用例与 JUnit 思维](unit-testing/README.md) | planned | L3 |
-| `eng-api` | [接口契约与输入校验](network/README.md) | planned | L3 |
-| `eng-debug` | [调试与问题复盘](code-review/README.md) | planned | L3 |
+| `eng-git` | [Git 基本工作流](git/eng-git.md) | reviewed | L3 |
+| `eng-maven` | [Maven 生命周期与依赖](maven/eng-maven.md) | reviewed | L3 |
+| `eng-linux` | [Linux 日志与进程诊断](linux/eng-linux.md) | reviewed | L3 |
+| `eng-http` | [HTTP 与 REST API](network/eng-http.md) | reviewed | L3 |
+| `eng-junit` | [测试用例与 JUnit 思维](unit-testing/eng-junit.md) | reviewed | L3 |
+| `eng-api` | [接口契约与输入校验](network/eng-api.md) | reviewed | L3 |
+| `eng-debug` | [调试与问题复盘](code-review/eng-debug.md) | reviewed | L3 |
 | `eng-patterns` | [策略、工厂与状态机](design-patterns/README.md) | planned | L3 |
 | `eng-clean` | [可读性与异常边界](clean-code/README.md) | planned | L3 |
 | `eng-solid` | [依赖倒置与职责划分](solid/README.md) | planned | L3 |

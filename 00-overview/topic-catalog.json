@@ -364,7 +364,7 @@
       "priority": "high",
       "practice": "完成分支、差异检查与冲突处理",
       "acceptance": "不强推、不提交密钥、能解释提交粒度",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "eng-maven",
@@ -380,7 +380,7 @@
       "priority": "high",
       "practice": "解读 dependency:tree",
       "acceptance": "区分 scope、dependencyManagement、构建生命周期",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "eng-linux",
@@ -394,7 +394,7 @@
       "priority": "high",
       "practice": "在隔离环境定位端口与日志",
       "acceptance": "说明命令含义和环境限制、不破坏主机",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "eng-http",
@@ -408,7 +408,7 @@
       "priority": "high",
       "practice": "设计订单查询和错误响应",
       "acceptance": "401/403、幂等方法、分页与协议边界",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "eng-junit",
@@ -424,7 +424,7 @@
       "priority": "high",
       "practice": "为订单规则写参数化测试",
       "acceptance": "覆盖正常、边界、失败，不只测 happy path",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "db-sql",
@@ -472,7 +472,7 @@
       "priority": "high",
       "practice": "定义创建订单 DTO 和错误码",
       "acceptance": "不信任客户端金额、明确重复请求行为",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "spring-intro",
@@ -541,7 +541,7 @@
       "priority": "high",
       "practice": "复现一项 Bug 并写根因证据",
       "acceptance": "修复前失败、修复后通过、保留边界说明",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "jvm-memory",

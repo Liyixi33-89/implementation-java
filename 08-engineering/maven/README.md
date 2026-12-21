@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `eng-maven` — Maven 生命周期与依赖（planned，目标 L3）
-  - 前置：eng-git；预计 3h；练习：解读 dependency:tree。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `eng-maven` [Maven 生命周期与依赖](eng-maven.md) | reviewed | eng-git | L3 |
+
+示例：[MavenDemo](../examples/MavenDemo.java)。
