@@ -13,6 +13,13 @@
 | [CollectionsDemo](CollectionsDemo.java) | java-list | 安全遍历、删除重载、防御性拷贝 |
 | [MapDemo](MapDemo.java) | java-map | merge、putIfAbsent、null 语义、不可变视图 |
 | [HashMapDemo](HashMapDemo.java) | java-hashmap | 扰动、桶寻址、tableSizeFor、阈值 |
+| [GenericsDemo](GenericsDemo.java) | java-generics | PECS、上界、擦除后类型相同 |
+| [ExceptionsDemo](ExceptionsDemo.java) | java-exceptions | cause 链、try-with-resources、suppressed、关闭顺序 |
+| [LambdaDemo](LambdaDemo.java) | java-lambda | Predicate 组合、Function 顺序、捕获约束 |
+| [StreamDemo](StreamDemo.java) | java-stream | groupingBy、显式 merge、排序、不可变结果 |
+| [OptionalDemo](OptionalDemo.java) | java-optional | orElse 与 orElseGet、map/filter、orElseThrow |
+| [OrderingDemo](OrderingDemo.java) | java-ordering | 比较器链、溢出反例、稳定排序、TreeSet 一致性 |
+| [LruDemo](LruDemo.java) | java-lru | 访问顺序、淘汰、覆盖、容量校验 |
 
 需要 JDK 21。单个运行 `java 01-java-core/examples/NumericDemo.java`，全部运行 `python -B scripts/run_examples.py`。
 

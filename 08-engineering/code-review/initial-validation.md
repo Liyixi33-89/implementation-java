@@ -34,6 +34,14 @@
 
 个人进度仍全部 `not-started / L0`——示例通过不等于学习者验收。
 
+## 阶段一第二批（2026-12-21）
+
+新增 7 篇正文与 7 个示例：`java-generics`、`java-exceptions`、`java-lambda`、`java-stream`、`java-optional`、`java-ordering`、`java-lru`。
+
+`python -B scripts/run_examples.py`：21/21 通过（`javac 21.0.12.1`）。过程中修正 `GenericsDemo` 对基本类型 `double` 误用 `.equals` 的编译错误。`validate_kb.py` 通过：89 主题中 17 篇正文、72 篇 planned、21 个示例；门禁反向 7/7、规则契约 8/8 通过。
+
+个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

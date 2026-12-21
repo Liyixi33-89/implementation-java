@@ -157,7 +157,7 @@
       "priority": "high",
       "practice": "金额加订单号稳定排序",
       "acceptance": "比较器自反、传递、不用减法导致溢出",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-lru",
@@ -173,7 +173,7 @@
       "priority": "high",
       "practice": "实现有限容量 LRU",
       "acceptance": "命中更新顺序、淘汰正确、不宣称线程安全",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-generics",
@@ -189,7 +189,7 @@
       "priority": "high",
       "practice": "实现类型安全 copy 方法",
       "acceptance": "说明 extends 读、super 写与擦除限制",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-exceptions",
@@ -205,7 +205,7 @@
       "priority": "high",
       "practice": "实现带 cause 的领域异常",
       "acceptance": "try-with-resources 关闭、异常链不丢失",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-io",
@@ -317,7 +317,7 @@
       "priority": "high",
       "practice": "用 Predicate 组合业务过滤",
       "acceptance": "说明捕获变量约束和副作用",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-stream",
@@ -334,7 +334,7 @@
       "priority": "high",
       "practice": "按用户汇总订单金额",
       "acceptance": "重复键策略显式、结果不修改原始集合",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "java-optional",
@@ -350,7 +350,7 @@
       "priority": "high",
       "practice": "返回可选查询结果",
       "acceptance": "区分 orElse 与 orElseGet、不滥用字段 Optional",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "eng-git",
