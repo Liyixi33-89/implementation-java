@@ -58,6 +58,14 @@
 
 `validate_kb.py` 通过：89 主题中 30 篇正文、59 篇 planned、34 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段一第五批（2026-12-21，阶段一收尾）
+
+新增 5 篇正文与 5 个示例：`db-sql`、`db-jdbc`、`spring-intro`、`boot-intro`、`eng-security`（示例位于 `04-database/mysql/examples/` 与 `05-framework/examples/`）。
+
+`python -B scripts/run_examples.py`：39/39 通过（`javac 21.0.12.1`）。过程中修正 `JdbcDemo` 缺 `queryNames()` 方法、`BootIntroDemo` 的 `final` 类无法匿名继承；`validate_kb.py` 修正 `spring-intro` 前置链接层级。
+
+`validate_kb.py` 通过：89 主题中 35 篇正文、54 篇 planned、39 个示例；**阶段一 34 个主题全部有正文**；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

@@ -27,8 +27,8 @@
 
 | ID | 主题 | 内容 | 目标 |
 | --- | --- | --- | --- |
-| `db-sql` | [SQL 与关系建模](mysql/architecture/README.md) | planned | L3 |
-| `db-jdbc` | [JDBC 与本地事务](mysql/jdbc/README.md) | planned | L3 |
+| `db-sql` | [SQL 与关系建模](mysql/architecture/db-sql.md) | reviewed | L3 |
+| `db-jdbc` | [JDBC 与本地事务](mysql/jdbc/db-jdbc.md) | reviewed | L3 |
 | `mysql-index` | [B+Tree 与执行计划](mysql/index/README.md) | planned | L3 |
 | `mysql-mvcc` | [隔离级别与 MVCC](mysql/isolation/README.md) | planned | L3 |
 | `mysql-lock` | [行锁、死锁与条件更新](mysql/lock/README.md) | planned | L4 |

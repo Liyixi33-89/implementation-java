@@ -2,7 +2,9 @@
 
 [返回模块](../README.md)
 
-- `spring-intro` — 依赖注入与模块边界（planned，目标 L3）
-  - 前置：java-oop, java-annotations；预计 3h；练习：用构造器组装订单服务。
-- `spring-bean` — Bean 生命周期与扩展点（planned，目标 L3）
-  - 前置：spring-intro；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `spring-intro` [依赖注入与模块边界](spring-intro.md) | reviewed | java-oop, java-annotations | L3 |
+| `spring-bean` Bean 生命周期与扩展点 | planned | spring-intro | L3 |
+
+示例：[SpringIntroDemo](../examples/SpringIntroDemo.java)。`spring-bean` 尚无正文，按 `CONTRIBUTING.md` 补齐后再更新本表。

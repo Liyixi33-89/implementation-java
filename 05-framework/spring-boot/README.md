@@ -2,7 +2,9 @@
 
 [返回模块](../README.md)
 
-- `boot-intro` — Spring Boot 最小业务闭环（planned，目标 L3）
-  - 前置：spring-intro, db-jdbc, eng-api；预计 4h；练习：将内存订单规则接到 HTTP 与持久层。
-- `boot-config` — 自动配置与 Starter（planned，目标 L3）
-  - 前置：spring-bean；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `boot-intro` [Spring Boot 最小业务闭环](boot-intro.md) | reviewed | spring-intro, db-jdbc, eng-api | L3 |
+| `boot-config` 自动配置与 Starter | planned | spring-bean | L3 |
+
+示例：[BootIntroDemo](../examples/BootIntroDemo.java)。`boot-config` 尚无正文，按 `CONTRIBUTING.md` 补齐后再更新本表。

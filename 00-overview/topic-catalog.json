@@ -438,7 +438,7 @@
       "priority": "high",
       "practice": "设计用户订单表及查询",
       "acceptance": "主外键、唯一约束、JOIN 和分页正确",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "db-jdbc",
@@ -455,7 +455,7 @@
       "priority": "high",
       "practice": "实现 preparedStatement 和事务回滚",
       "acceptance": "无拼接注入、关闭资源、同连接提交回滚",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "eng-api",
@@ -489,7 +489,7 @@
       "priority": "high",
       "practice": "用构造器组装订单服务",
       "acceptance": "依赖可替换、业务类不直接处理 HTTP",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "boot-intro",
@@ -507,7 +507,7 @@
       "priority": "high",
       "practice": "将内存订单规则接到 HTTP 与持久层",
       "acceptance": "接口可测、异常统一、未引入依赖前不伪称可运行",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "eng-security",
@@ -524,7 +524,7 @@
       "priority": "high",
       "practice": "设计用户自己的订单访问规则",
       "acceptance": "鉴权在服务端、越权被拒、日志无明文密码",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "eng-debug",

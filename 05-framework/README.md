@@ -20,9 +20,9 @@
 
 | ID | 主题 | 内容 | 目标 |
 | --- | --- | --- | --- |
-| `spring-intro` | [依赖注入与模块边界](spring/README.md) | planned | L3 |
-| `boot-intro` | [Spring Boot 最小业务闭环](spring-boot/README.md) | planned | L3 |
-| `eng-security` | [认证、权限与敏感信息](security/README.md) | planned | L3 |
+| `spring-intro` | [依赖注入与模块边界](spring/spring-intro.md) | reviewed | L3 |
+| `boot-intro` | [Spring Boot 最小业务闭环](spring-boot/boot-intro.md) | reviewed | L3 |
+| `eng-security` | [认证、权限与敏感信息](security/eng-security.md) | reviewed | L3 |
 | `spring-bean` | [Bean 生命周期与扩展点](spring/README.md) | planned | L3 |
 | `spring-aop` | [代理边界与切面](spring-aop/README.md) | planned | L3 |
 | `spring-transaction` | [事务传播与失效排查](spring-transaction/README.md) | planned | L3 |
