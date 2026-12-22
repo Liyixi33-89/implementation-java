@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `eng-ci` — 质量门禁与持续集成（planned，目标 L3）
-  - 前置：eng-git, eng-junit；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `eng-ci` [质量门禁与持续集成](eng-ci.md) | reviewed | eng-git, eng-junit | L3 |
+
+示例：[CiCdDemo](../examples/CiCdDemo.java)。

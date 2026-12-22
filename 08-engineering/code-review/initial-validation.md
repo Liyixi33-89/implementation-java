@@ -98,6 +98,14 @@
 
 `validate_kb.py` 通过：89 主题中 62 篇正文、27 篇 planned、66 个示例；**阶段二 28 个主题全部有正文**；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段三第一批（2026-12-22）
+
+新增 6 篇正文与 6 个示例：`mybatis-execution`、`boot-config`、`eng-docker`、`eng-ci`、`eng-it`、`eng-observe`（示例位于 `05-framework/examples/`、`08-engineering/examples/`）。
+
+`python -B scripts/run_examples.py`：72/72 通过（`javac 21.0.12.1`）。过程中修正 `IntegrationTestDemo` 的 `Container` 基类被声明为 final 导致子类无法继承，以及 `boot-config.md` 引用的示例类名不一致。
+
+`validate_kb.py` 通过：89 主题中 68 篇正文、21 篇 planned、72 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

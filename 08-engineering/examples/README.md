@@ -11,6 +11,10 @@
 | [GitDemo](GitDemo.java) | eng-git | 分支提交、拒绝密钥、冲突、原子提交、status 解析 |
 | [MavenDemo](MavenDemo.java) | eng-maven | 生命周期、scope、最近优先仲裁、dependencyManagement |
 | [LinuxDemo](LinuxDemo.java) | eng-linux | 日志 Top N、端口检测、目录统计、grep 计数 |
+| [DockerDemo](DockerDemo.java) | eng-docker | 镜像分层与缓存、多阶段、容器状态、Compose 顺序、内存 |
+| [CiCdDemo](CiCdDemo.java) | eng-ci | fail-fast 流水线、条件步骤、门禁、分支保护、矩阵 |
+| [IntegrationTestDemo](IntegrationTestDemo.java) | eng-it | 容器生命周期、测试隔离、回滚、失败记录、迁移幂等 |
+| [ObservabilityDemo](ObservabilityDemo.java) | eng-observe | TraceId span 树、日志串联、P95/P99、错误率、告警 |
 
 需要 JDK 21。单个运行 `java 08-engineering/examples/HttpDemo.java`，全部运行 `python -B scripts/run_examples.py`。
 

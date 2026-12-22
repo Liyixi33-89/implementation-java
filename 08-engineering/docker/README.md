@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `eng-docker` — 容器与 Compose（planned，目标 L3）
-  - 前置：eng-linux；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `eng-docker` [容器与 Compose](eng-docker.md) | reviewed | eng-linux | L3 |
+
+示例：[DockerDemo](../examples/DockerDemo.java)。

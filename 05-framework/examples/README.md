@@ -12,5 +12,7 @@
 | [SecurityDemo](SecurityDemo.java) | eng-security | 密码哈希、401/403/允许、服务端鉴权、审计不含明文 |
 | [SpringMvcDemo](SpringMvcDemo.java) | spring-mvc | pre/post/afterCompletion、403/404、异常处理、400 |
 | [ValidationDemo](ValidationDemo.java) | spring-validation | 必填/范围/正则、嵌套、分组、业务规则 |
+| [MybatisDemo](MybatisDemo.java) | mybatis-execution | Mapper 代理、一级缓存、批量、N+1 |
+| [BootConfigDemo](BootConfigDemo.java) | boot-config | 条件装配、缺失 Bean、import selector、Profile、Starter |
 
 以上为最小语义模拟，**未引入 Spring 依赖**；真实 Spring Boot 工程需按 `spring-intro` 的容器方式装配。

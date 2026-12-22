@@ -37,7 +37,7 @@
 | `eng-clean` | [可读性与异常边界](clean-code/README.md) | planned | L3 |
 | `eng-solid` | [依赖倒置与职责划分](solid/README.md) | planned | L3 |
 | `eng-ddd` | [领域规则与用例编排](ddd/README.md) | planned | L3 |
-| `eng-it` | [真实数据库集成测试](integration-testing/README.md) | planned | L3 |
-| `eng-docker` | [容器与 Compose](docker/README.md) | planned | L3 |
-| `eng-ci` | [质量门禁与持续集成](ci-cd/README.md) | planned | L3 |
-| `eng-observe` | [TraceId、指标与压测证据](observability/README.md) | planned | L4 |
+| `eng-it` | [真实数据库集成测试](integration-testing/eng-it.md) | reviewed | L3 |
+| `eng-docker` | [容器与 Compose](docker/eng-docker.md) | reviewed | L3 |
+| `eng-ci` | [质量门禁与持续集成](ci-cd/eng-ci.md) | reviewed | L3 |
+| `eng-observe` | [TraceId、指标与压测证据](observability/eng-observe.md) | reviewed | L4 |
