@@ -27,9 +27,9 @@
 | `dist-idempotency` | [事务性幂等与请求指纹](idempotency/dist-idempotency.md) | reviewed | L3 |
 | `dist-consistency` | [Outbox、补偿与对账](consistency/dist-consistency.md) | reviewed | L3 |
 | `dist-transaction` | [AT、TCC 与 Saga 实验](distributed-transaction/README.md) | planned | L3 |
-| `dist-discovery` | [注册发现与配置](service-discovery/README.md) | planned | L3 |
-| `dist-balancing` | [负载均衡与路由](load-balancing/README.md) | planned | L3 |
+| `dist-discovery` | [注册发现与配置](service-discovery/dist-discovery.md) | reviewed | L3 |
+| `dist-balancing` | [负载均衡与路由](load-balancing/dist-balancing.md) | reviewed | L3 |
 | `dist-limit` | [容量、限流与背压](rate-limiting/dist-limit.md) | reviewed | L3 |
-| `dist-breaker` | [熔断、超时与隔离](circuit-breaker/README.md) | planned | L3 |
-| `dist-ha` | [高可用与恢复目标](high-availability/README.md) | planned | L3 |
-| `dist-design` | [预扣状态、恢复与重建](system-design/README.md) | planned | L4 |
+| `dist-breaker` | [熔断、超时与隔离](circuit-breaker/dist-breaker.md) | reviewed | L3 |
+| `dist-ha` | [高可用与恢复目标](high-availability/dist-ha.md) | reviewed | L3 |
+| `dist-design` | [预扣状态、恢复与重建](system-design/dist-design.md) | reviewed | L4 |

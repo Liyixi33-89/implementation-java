@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `dist-breaker` — 熔断、超时与隔离（planned，目标 L3）
-  - 前置：dist-limit, concurrency-future；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `dist-breaker` [熔断、超时与隔离](dist-breaker.md) | reviewed | dist-limit, concurrency-future | L3 |
+
+示例：[CircuitBreakerDemo](../examples/CircuitBreakerDemo.java)。

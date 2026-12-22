@@ -114,6 +114,14 @@
 
 `validate_kb.py` 通过：89 主题中 74 篇正文、15 篇 planned、78 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段三第三批（2026-12-22，分布式主体）
+
+新增 6 篇正文与 6 个示例：`dist-discovery`、`dist-balancing`、`dist-breaker`、`dist-ha`、`dist-design`（`07-distributed-system/examples/`）与 `middleware-nginx`（`06-middleware/examples/`）。
+
+`python -B scripts/run_examples.py`：84/84 通过（`javac 21.0.12.1`）。过程中修正 `LoadBalancingDemo` 一致性哈希的哈希函数（加入 splitmix64 混合解决分布聚集）、`CircuitBreakerDemo` 的阈值测试重构与等待期时间点、`NginxDemo` 未知路径断言（返回 null 而非回退）并补充默认 location 用例。
+
+`validate_kb.py` 通过：89 主题中 80 篇正文、9 篇 planned、84 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

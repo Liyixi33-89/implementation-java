@@ -21,4 +21,4 @@
 | `mq-kafka` | [Kafka 模型比较](kafka/README.md) | planned | L3 |
 | `mq-rabbitmq` | [RabbitMQ 模型比较](rabbitmq/README.md) | planned | L3 |
 | `middleware-es` | [检索与倒排索引拓展](elasticsearch/README.md) | planned | L3 |
-| `middleware-nginx` | [反向代理与入口治理](nginx/README.md) | planned | L3 |
+| `middleware-nginx` | [反向代理与入口治理](nginx/middleware-nginx.md) | reviewed | L3 |
