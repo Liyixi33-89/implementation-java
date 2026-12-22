@@ -637,7 +637,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "concurrency-jmm",
@@ -685,7 +685,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "concurrency-atomic",
@@ -701,7 +701,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "concurrency-queue",
@@ -718,7 +718,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "concurrency-thread-pool",
@@ -751,7 +751,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "concurrency-map",
@@ -768,7 +768,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "mysql-index",

@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `concurrency-atomic` — CAS 与原子类（planned，目标 L3）
-  - 前置：concurrency-jmm；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `concurrency-atomic` [CAS 与原子类](concurrency-atomic.md) | reviewed | concurrency-jmm | L3 |
+
+示例：[AtomicDemo](../examples/AtomicDemo.java)。

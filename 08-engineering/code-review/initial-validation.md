@@ -74,6 +74,14 @@
 
 `validate_kb.py` 通过：89 主题中 41 篇正文、48 篇 planned、45 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段二第二批（2026-12-22，并发收尾）
+
+新增 6 篇正文与 6 个示例：`concurrency-threads`、`concurrency-aqs`、`concurrency-atomic`、`concurrency-queue`、`concurrency-future`、`concurrency-map`（示例位于 `03-concurrency/examples/`）。
+
+`python -B scripts/run_examples.py`：51/51 通过（`javac 21.0.12.1`）。过程中修正 `BlockingQueueDemo` 误用 `put` 带超时重载（应使用 `offer(e, timeout, unit)`）、`ConcurrentMapDemo` 并发向普通 `ArrayList` 添加丢元素（值改用 `CopyOnWriteArrayList`）。
+
+`validate_kb.py` 通过：89 主题中 47 篇正文、42 篇 planned、51 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `concurrency-threads` — 线程状态与任务模型（planned，目标 L3）
-  - 前置：java-oop；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `concurrency-threads` [线程状态与任务模型](concurrency-threads.md) | reviewed | java-oop | L3 |
+
+示例：[ThreadBasicsDemo](../examples/ThreadBasicsDemo.java)。
