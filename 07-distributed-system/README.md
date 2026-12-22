@@ -22,14 +22,14 @@
 
 | ID | 主题 | 内容 | 目标 |
 | --- | --- | --- | --- |
-| `dist-id` | [全局 ID 与时钟回拨](distributed-id/README.md) | planned | L3 |
-| `dist-lock` | [Redis 锁、租约与 fencing](distributed-lock/README.md) | planned | L3 |
-| `dist-idempotency` | [事务性幂等与请求指纹](idempotency/README.md) | planned | L3 |
-| `dist-consistency` | [Outbox、补偿与对账](consistency/README.md) | planned | L3 |
+| `dist-id` | [全局 ID 与时钟回拨](distributed-id/dist-id.md) | reviewed | L3 |
+| `dist-lock` | [Redis 锁、租约与 fencing](distributed-lock/dist-lock.md) | reviewed | L3 |
+| `dist-idempotency` | [事务性幂等与请求指纹](idempotency/dist-idempotency.md) | reviewed | L3 |
+| `dist-consistency` | [Outbox、补偿与对账](consistency/dist-consistency.md) | reviewed | L3 |
 | `dist-transaction` | [AT、TCC 与 Saga 实验](distributed-transaction/README.md) | planned | L3 |
 | `dist-discovery` | [注册发现与配置](service-discovery/README.md) | planned | L3 |
 | `dist-balancing` | [负载均衡与路由](load-balancing/README.md) | planned | L3 |
-| `dist-limit` | [容量、限流与背压](rate-limiting/README.md) | planned | L3 |
+| `dist-limit` | [容量、限流与背压](rate-limiting/dist-limit.md) | reviewed | L3 |
 | `dist-breaker` | [熔断、超时与隔离](circuit-breaker/README.md) | planned | L3 |
 | `dist-ha` | [高可用与恢复目标](high-availability/README.md) | planned | L3 |
 | `dist-design` | [预扣状态、恢复与重建](system-design/README.md) | planned | L4 |

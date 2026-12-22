@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `dist-lock` — Redis 锁、租约与 fencing（planned，目标 L3）
-  - 前置：redis-structures, concurrency-aqs；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `dist-lock` [Redis 锁、租约与 fencing](dist-lock.md) | reviewed | redis-structures, concurrency-aqs | L3 |
+
+示例：[DistributedLockDemo](../examples/DistributedLockDemo.java)。
