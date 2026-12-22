@@ -33,10 +33,10 @@
 | `eng-junit` | [测试用例与 JUnit 思维](unit-testing/eng-junit.md) | reviewed | L3 |
 | `eng-api` | [接口契约与输入校验](network/eng-api.md) | reviewed | L3 |
 | `eng-debug` | [调试与问题复盘](code-review/eng-debug.md) | reviewed | L3 |
-| `eng-patterns` | [策略、工厂与状态机](design-patterns/README.md) | planned | L3 |
-| `eng-clean` | [可读性与异常边界](clean-code/README.md) | planned | L3 |
-| `eng-solid` | [依赖倒置与职责划分](solid/README.md) | planned | L3 |
-| `eng-ddd` | [领域规则与用例编排](ddd/README.md) | planned | L3 |
+| `eng-patterns` | [策略、工厂与状态机](design-patterns/eng-patterns.md) | reviewed | L3 |
+| `eng-clean` | [可读性与异常边界](clean-code/eng-clean.md) | reviewed | L3 |
+| `eng-solid` | [依赖倒置与职责划分](solid/eng-solid.md) | reviewed | L3 |
+| `eng-ddd` | [领域规则与用例编排](ddd/eng-ddd.md) | reviewed | L3 |
 | `eng-it` | [真实数据库集成测试](integration-testing/eng-it.md) | reviewed | L3 |
 | `eng-docker` | [容器与 Compose](docker/eng-docker.md) | reviewed | L3 |
 | `eng-ci` | [质量门禁与持续集成](ci-cd/eng-ci.md) | reviewed | L3 |

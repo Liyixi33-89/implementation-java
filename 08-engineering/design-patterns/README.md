@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `eng-patterns` — 策略、工厂与状态机（planned，目标 L3）
-  - 前置：java-oop；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `eng-patterns` [策略、工厂与状态机](eng-patterns.md) | reviewed | java-oop | L3 |
+
+示例：[PatternsDemo](../examples/PatternsDemo.java)。

@@ -15,6 +15,10 @@
 | [CiCdDemo](CiCdDemo.java) | eng-ci | fail-fast 流水线、条件步骤、门禁、分支保护、矩阵 |
 | [IntegrationTestDemo](IntegrationTestDemo.java) | eng-it | 容器生命周期、测试隔离、回滚、失败记录、迁移幂等 |
 | [ObservabilityDemo](ObservabilityDemo.java) | eng-observe | TraceId span 树、日志串联、P95/P99、错误率、告警 |
+| [SolidDemo](SolidDemo.java) | eng-solid | SRP 拆分、DIP 注入、LSP 正方形陷阱、OCP 策略、ISP 拆接口 |
+| [CleanCodeDemo](CleanCodeDemo.java) | eng-clean | 命名、守卫子句、异常边界、枚举、短函数、防御性拷贝 |
+| [PatternsDemo](PatternsDemo.java) | eng-patterns | 策略、工厂、状态机合法/非法迁移、事件总线 |
+| [DddDemo](DddDemo.java) | eng-ddd | 值对象、聚合不变量、状态迁移、用例编排、领域事件 |
 
 需要 JDK 21。单个运行 `java 08-engineering/examples/HttpDemo.java`，全部运行 `python -B scripts/run_examples.py`。
 

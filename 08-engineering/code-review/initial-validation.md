@@ -122,6 +122,14 @@
 
 `validate_kb.py` 通过：89 主题中 80 篇正文、9 篇 planned、84 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段三第四批（2026-12-22，设计类收尾）
+
+新增 4 篇正文与 4 个示例：`eng-solid`、`eng-clean`、`eng-patterns`、`eng-ddd`（`08-engineering/examples/`）。阶段三 22 个主题全部有正文。
+
+`python -B scripts/run_examples.py`：88/88 通过（`javac 21.0.12.1`）。过程中修正 `SolidDemo` 的 `Order` 字段访问写法与 `DddDemo` 缺失的 `Money.multipliedBy`。
+
+`validate_kb.py` 通过：89 主题中 84 篇正文、5 篇 planned（阶段四拓展）、88 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。
