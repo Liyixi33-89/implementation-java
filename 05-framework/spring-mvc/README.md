@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `spring-mvc` — 请求处理链（planned，目标 L3）
-  - 前置：boot-intro；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `spring-mvc` [请求处理链](spring-mvc.md) | reviewed | boot-intro | L3 |
+
+示例：[SpringMvcDemo](../examples/SpringMvcDemo.java)。

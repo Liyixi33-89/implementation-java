@@ -10,5 +10,7 @@
 | [SpringTransactionDemo](SpringTransactionDemo.java) | spring-transaction | REQUIRED/REQUIRES_NEW/NESTED/SUPPORTS/MANDATORY/NEVER、自调用失效 |
 | [BootIntroDemo](BootIntroDemo.java) | boot-intro | 统一响应、全局异常映射、幂等创建、Service 可测 |
 | [SecurityDemo](SecurityDemo.java) | eng-security | 密码哈希、401/403/允许、服务端鉴权、审计不含明文 |
+| [SpringMvcDemo](SpringMvcDemo.java) | spring-mvc | pre/post/afterCompletion、403/404、异常处理、400 |
+| [ValidationDemo](ValidationDemo.java) | spring-validation | 必填/范围/正则、嵌套、分组、业务规则 |
 
 以上为最小语义模拟，**未引入 Spring 依赖**；真实 Spring Boot 工程需按 `spring-intro` 的容器方式装配。

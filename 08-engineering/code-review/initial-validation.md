@@ -90,6 +90,14 @@
 
 `validate_kb.py` 通过：89 主题中 55 篇正文、34 篇 planned、59 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段二收尾（2026-12-22，阶段二完成）
+
+新增 7 篇正文与 7 个示例：`mysql-lock`、`mysql-optimize`、`spring-mvc`、`spring-validation`、`jvm-loading`、`jvm-tuning`、`jvm-oom`（示例位于 `04-database/mysql/examples/`、`05-framework/examples/`、`02-jvm/examples/`）。
+
+`python -B scripts/run_examples.py`：66/66 通过（`javac 21.0.12.1`）。过程中修正 `MysqlOptimizeDemo` 延迟关联成本模型（区分索引扫描与回表）、`ValidationDemo` 错误数量断言（6 而不是 5）、`JvmTuningDemo` 诊断优先级与泄漏检测逻辑、`JvmOomDemo` 字段访问写法与引用链断言方向。
+
+`validate_kb.py` 通过：89 主题中 62 篇正文、27 篇 planned、66 个示例；**阶段二 28 个主题全部有正文**；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

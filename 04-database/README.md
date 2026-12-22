@@ -31,8 +31,8 @@
 | `db-jdbc` | [JDBC 与本地事务](mysql/jdbc/db-jdbc.md) | reviewed | L3 |
 | `mysql-index` | [B+Tree 与执行计划](mysql/index/mysql-index.md) | reviewed | L3 |
 | `mysql-mvcc` | [隔离级别与 MVCC](mysql/isolation/mysql-mvcc.md) | reviewed | L3 |
-| `mysql-lock` | [行锁、死锁与条件更新](mysql/lock/README.md) | planned | L4 |
-| `mysql-optimize` | [慢 SQL 与深分页](mysql/sql-optimization/README.md) | planned | L3 |
+| `mysql-lock` | [行锁、死锁与条件更新](mysql/lock/mysql-lock.md) | reviewed | L4 |
+| `mysql-optimize` | [慢 SQL 与深分页](mysql/sql-optimization/mysql-optimize.md) | reviewed | L3 |
 | `mysql-replication` | [复制与读写分离实验](mysql/master-slave/README.md) | planned | L3 |
 | `redis-structures` | [Redis 数据类型与编码](redis/data-structures/redis-structures.md) | reviewed | L3 |
 | `redis-persistence` | [RDB、AOF 与丢失窗口](redis/persistence/redis-persistence.md) | reviewed | L3 |

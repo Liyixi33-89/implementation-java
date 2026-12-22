@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `spring-validation` — 参数与业务校验（planned，目标 L3）
-  - 前置：eng-api；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `spring-validation` [参数与业务校验](spring-validation.md) | reviewed | eng-api | L3 |
+
+示例：[ValidationDemo](../examples/ValidationDemo.java)。
