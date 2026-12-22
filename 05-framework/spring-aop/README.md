@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `spring-aop` — 代理边界与切面（planned，目标 L3）
-  - 前置：java-proxy, spring-bean；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `spring-aop` [代理边界与切面](spring-aop.md) | reviewed | java-proxy, spring-bean | L3 |
+
+示例：[SpringAopDemo](../examples/SpringAopDemo.java)。

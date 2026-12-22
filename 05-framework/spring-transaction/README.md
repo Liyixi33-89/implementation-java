@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `spring-transaction` — 事务传播与失效排查（planned，目标 L3）
-  - 前置：spring-aop, db-jdbc；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `spring-transaction` [事务传播与失效排查](spring-transaction.md) | reviewed | spring-aop, db-jdbc | L3 |
+
+示例：[SpringTransactionDemo](../examples/SpringTransactionDemo.java)。

@@ -82,6 +82,14 @@
 
 `validate_kb.py` 通过：89 主题中 47 篇正文、42 篇 planned、51 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段二第三批（2026-12-22，Redis + Spring 核心）
+
+新增 8 篇正文与 8 个示例：`spring-bean`、`spring-aop`、`spring-transaction`（示例位于 `05-framework/examples/`）与 `redis-structures`、`redis-persistence`、`redis-cache`、`redis-consistency`、`redis-ha`（示例位于 `04-database/redis/examples/`）。
+
+`python -B scripts/run_examples.py`：59/59 通过（`javac 21.0.12.1`）。过程中修正 `SpringBeanDemo` 的 final 类无法继承与后处理器替换实例丢失初始化状态、`SpringTransactionDemo` 未捕获异常调用。
+
+`validate_kb.py` 通过：89 主题中 55 篇正文、34 篇 planned、59 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

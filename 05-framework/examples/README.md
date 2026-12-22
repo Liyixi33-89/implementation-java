@@ -5,6 +5,9 @@
 | 示例 | 主题 | 覆盖点 |
 | --- | --- | --- |
 | [SpringIntroDemo](SpringIntroDemo.java) | spring-intro | 迷你 DI 容器、构造器注入、接口替换、单例、缺失依赖 |
+| [SpringBeanDemo](SpringBeanDemo.java) | spring-bean | 实例化 → BPP → 初始化 → afterInit → 单例 → 销毁 |
+| [SpringAopDemo](SpringAopDemo.java) | spring-aop | Before/AfterReturning/AfterThrowing、异常透传、内部调用绕过 |
+| [SpringTransactionDemo](SpringTransactionDemo.java) | spring-transaction | REQUIRED/REQUIRES_NEW/NESTED/SUPPORTS/MANDATORY/NEVER、自调用失效 |
 | [BootIntroDemo](BootIntroDemo.java) | boot-intro | 统一响应、全局异常映射、幂等创建、Service 可测 |
 | [SecurityDemo](SecurityDemo.java) | eng-security | 密码哈希、401/403/允许、服务端鉴权、审计不含明文 |
 

@@ -864,7 +864,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "redis-persistence",
@@ -880,7 +880,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "redis-cache",
@@ -896,7 +896,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "redis-consistency",
@@ -912,7 +912,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "redis-ha",
@@ -928,7 +928,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "spring-bean",
@@ -944,7 +944,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "spring-aop",
@@ -961,7 +961,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "spring-transaction",
@@ -978,7 +978,7 @@
       "priority": "high",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "boot-config",

@@ -2,5 +2,8 @@
 
 [返回模块](../../README.md)
 
-- `redis-cache` — Cache Aside 与缓存故障（planned，目标 L3）
-  - 前置：redis-structures；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `redis-cache` [Cache Aside 与缓存故障](redis-cache.md) | reviewed | redis-structures | L3 |
+
+示例：[RedisCacheDemo](../examples/RedisCacheDemo.java)。缓存一致性见 [redis-consistency](../cache-consistency/redis-consistency.md)。
