@@ -26,7 +26,7 @@
 | `dist-lock` | [Redis 锁、租约与 fencing](distributed-lock/dist-lock.md) | reviewed | L3 |
 | `dist-idempotency` | [事务性幂等与请求指纹](idempotency/dist-idempotency.md) | reviewed | L3 |
 | `dist-consistency` | [Outbox、补偿与对账](consistency/dist-consistency.md) | reviewed | L3 |
-| `dist-transaction` | [AT、TCC 与 Saga 实验](distributed-transaction/README.md) | planned | L3 |
+| `dist-transaction` | [AT、TCC 与 Saga 实验](distributed-transaction/dist-transaction.md) | reviewed | L3 |
 | `dist-discovery` | [注册发现与配置](service-discovery/dist-discovery.md) | reviewed | L3 |
 | `dist-balancing` | [负载均衡与路由](load-balancing/dist-balancing.md) | reviewed | L3 |
 | `dist-limit` | [容量、限流与背压](rate-limiting/dist-limit.md) | reviewed | L3 |

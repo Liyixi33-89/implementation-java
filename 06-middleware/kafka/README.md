@@ -2,5 +2,8 @@
 
 [返回模块](../README.md)
 
-- `mq-kafka` — Kafka 模型比较（planned，目标 L3）
-  - 前置：mq-rocketmq；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `mq-kafka` [Kafka 模型比较](mq-kafka.md) | reviewed | mq-rocketmq | L3 |
+
+示例：[KafkaDemo](../examples/KafkaDemo.java)。

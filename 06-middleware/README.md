@@ -18,7 +18,7 @@
 | ID | 主题 | 内容 | 目标 |
 | --- | --- | --- | --- |
 | `mq-rocketmq` | [RocketMQ 5 消费与可靠投递](rocketmq/mq-rocketmq.md) | reviewed | L3 |
-| `mq-kafka` | [Kafka 模型比较](kafka/README.md) | planned | L3 |
-| `mq-rabbitmq` | [RabbitMQ 模型比较](rabbitmq/README.md) | planned | L3 |
-| `middleware-es` | [检索与倒排索引拓展](elasticsearch/README.md) | planned | L3 |
+| `mq-kafka` | [Kafka 模型比较](kafka/mq-kafka.md) | reviewed | L3 |
+| `mq-rabbitmq` | [RabbitMQ 模型比较](rabbitmq/mq-rabbitmq.md) | reviewed | L3 |
+| `middleware-es` | [检索与倒排索引拓展](elasticsearch/middleware-es.md) | reviewed | L3 |
 | `middleware-nginx` | [反向代理与入口治理](nginx/middleware-nginx.md) | reviewed | L3 |

@@ -130,6 +130,14 @@
 
 `validate_kb.py` 通过：89 主题中 84 篇正文、5 篇 planned（阶段四拓展）、88 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 阶段四拓展收尾（2026-12-23，全库 89 主题正文完成）
+
+新增 5 篇正文与 5 个示例：`mysql-replication`（`04-database/mysql/examples/`）、`mq-kafka`、`mq-rabbitmq`、`middleware-es`（`06-middleware/examples/`）、`dist-transaction`（`07-distributed-system/examples/`）。
+
+`python -B scripts/run_examples.py`：93/93 通过（`javac 21.0.12.1`）。
+
+`validate_kb.py` 通过：89 主题全部有正文（89 篇正文 / 0 planned / 93 个示例）；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
 未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。

@@ -2,5 +2,8 @@
 
 [返回模块](../../README.md)
 
-- `mysql-replication` — 复制与读写分离实验（planned，目标 L3）
-  - 前置：mysql-mvcc；预计 4h；练习：按正文约束实现练习；正文尚未交付时先不启动。
+| 主题 | 内容 | 前置 | 目标 |
+| --- | --- | --- | --- |
+| `mysql-replication` [复制与读写分离实验](mysql-replication.md) | reviewed | mysql-mvcc | L3 |
+
+示例：[ReplicationDemo](../examples/ReplicationDemo.java)。

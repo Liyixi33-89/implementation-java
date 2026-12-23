@@ -848,7 +848,7 @@
       "priority": "low",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "redis-structures",
@@ -1075,7 +1075,7 @@
       "priority": "low",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "mq-rabbitmq",
@@ -1091,7 +1091,7 @@
       "priority": "low",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "middleware-es",
@@ -1107,7 +1107,7 @@
       "priority": "low",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "middleware-nginx",
@@ -1206,7 +1206,7 @@
       "priority": "low",
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
-      "content_status": "planned"
+      "content_status": "reviewed"
     },
     {
       "id": "dist-discovery",

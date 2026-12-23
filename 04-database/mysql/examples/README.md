@@ -10,5 +10,6 @@
 | [MvccDemo](MvccDemo.java) | mysql-mvcc | 版本链、ReadView 可见性、RR/RC 差异、回滚 |
 | [MysqlLockDemo](MysqlLockDemo.java) | mysql-lock | S/X 行锁、间隙锁、死锁环、条件更新、先查后改竞态 |
 | [MysqlOptimizeDemo](MysqlOptimizeDemo.java) | mysql-optimize | 深分页 vs 游标 vs 延迟关联、EXPLAIN type 等级 |
+| [ReplicationDemo](ReplicationDemo.java) | mysql-replication | relay 与 applied 分离、读己之写位点栅栏、重放与冲突 |
 
 示例用内存结构模拟关系、索引、MVCC 与锁语义，**未连接真实 MySQL**；真实集成测试见 `eng-it`（planned）。
