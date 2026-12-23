@@ -7,7 +7,7 @@
 - **OS / 架构**：Windows 11 / `amd64`
 - **CPU**：16 逻辑处理器
 - **JDK**：21.0.12.1
-- **被测组件**：`order.interfaces.OrderHttpServer`（JDK `HttpServer` + `ThreadPoolExecutor` 有界队列）+ `WalOrderStore`（Append-Only 本地磁盘 WAL，每次有效状态变更即时写盘，单机 `ReentrantLock` 串行提交）
+- **被测组件**：`order.interfaces.OrderHttpServer`（JDK `HttpServer` + `ThreadPoolExecutor` 有界队列）+ `WalOrderStore`（本地追加日志，追加操作由单进程 `ReentrantLock` 串行化，未显式强制刷盘）
 - **压测客户端**：`order.app.OrderBenchmarkRunner --bench`（JDK `HttpClient`）
 - **重要边界**：未连接 MySQL 8.0 / Redis / RocketMQ，无跨节点网络往返；结果仅用于观察单机实现下“有效成单 vs 库存拒绝 vs 幂等回放”的吞吐差异与尾延迟特征。
 
@@ -29,6 +29,6 @@
 
 ## 4. 关键观察（实测结论）
 
-1. **总请求速率会掩盖真实下单吞吐**：第 2 组由于 200 次请求在进入 WAL 落盘前即被库存检查拒绝（HTTP 422），总请求速率达到 `967.7 req/s`，但真实 `created/s` 只有 `322.6`，比第 1 组（`529.1`）更低。
+1. **总请求速率会掩盖真实下单吞吐**：第 2 组有 200 次库存拒绝（HTTP 422），总请求速率为 `967.7 req/s`，有效成单速率为 `322.6 created/s`，低于第 1 组的 `529.1 created/s`。库存拒绝不提交订单，但此前仍可能追加幂等领取的 WAL 记录；负载、并发数也不同，不能把速率差归因到单一操作。
 2. **回放走内存判重不写盘，拉低 P50**：第 3 组中 86.7% 为幂等回放（HTTP 200），耗时缩短到 210ms；但实际新创建订单吞吐仅 `190.5/s`。
 3. **资源守恒与逐笔对账**：三组压测结束后均自动运行 `reconcile()`，确认订单、预扣明细、库存流水、`available + locked + sold == total` 及 Outbox 全部 0 差异。

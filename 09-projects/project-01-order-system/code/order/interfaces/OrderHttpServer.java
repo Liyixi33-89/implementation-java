@@ -259,47 +259,39 @@ public final class OrderHttpServer implements AutoCloseable {
                 HttpResponse<String> bobPay = post(client, base + "/api/orders/" + orderNo + "/pay", "bob", null, "");
                 check(bobPay.statusCode() == 403, "bob 付 alice 订单应 403: " + bobPay.statusCode());
 
-                // 5) 支付与取消 HTTP 并发竞争：一个 200、一个 409
+                // 5) 支付与取消 HTTP 并发竞争：保留各自响应，区分赢家
                 ExecutorService callers = Executors.newFixedThreadPool(2);
+                int payStatus;
+                int cancelStatus;
                 try {
                     CyclicBarrier barrier = new CyclicBarrier(2);
-                    CountDownLatch latch = new CountDownLatch(2);
-                    AtomicInteger ok200 = new AtomicInteger();
-                    AtomicInteger err409 = new AtomicInteger();
-                    callers.submit(() -> {
-                        try {
-                            barrier.await(5, TimeUnit.SECONDS);
-                            int code = post(client, base + "/api/orders/" + orderNo + "/pay", "alice", null, "").statusCode();
-                            if (code == 200) ok200.incrementAndGet();
-                            else if (code == 409) err409.incrementAndGet();
-                        } catch (Exception ignored) {
-                        } finally {
-                            latch.countDown();
-                        }
+                    var pay = callers.submit(() -> {
+                        barrier.await(5, TimeUnit.SECONDS);
+                        return post(client, base + "/api/orders/" + orderNo + "/pay", "alice", null, "").statusCode();
                     });
-                    callers.submit(() -> {
-                        try {
-                            barrier.await(5, TimeUnit.SECONDS);
-                            int code = post(client, base + "/api/orders/" + orderNo + "/cancel", "alice", null, "").statusCode();
-                            if (code == 200) ok200.incrementAndGet();
-                            else if (code == 409) err409.incrementAndGet();
-                        } catch (Exception ignored) {
-                        } finally {
-                            latch.countDown();
-                        }
+                    var cancel = callers.submit(() -> {
+                        barrier.await(5, TimeUnit.SECONDS);
+                        return post(client, base + "/api/orders/" + orderNo + "/cancel", "alice", null, "").statusCode();
                     });
-                    check(latch.await(5, TimeUnit.SECONDS), "HTTP 竞争超时");
-                    check(ok200.get() == 1 && err409.get() == 1,
-                            "HTTP 支付取消竞争必须 1 个 200、1 个 409: ok=" + ok200.get() + ", c=" + err409.get());
+                    payStatus = pay.get(5, TimeUnit.SECONDS);
+                    cancelStatus = cancel.get(5, TimeUnit.SECONDS);
                 } finally {
                     callers.shutdownNow();
                     callers.awaitTermination(5, TimeUnit.SECONDS);
                 }
+                boolean payWon = payStatus == 200 && cancelStatus == 409;
+                boolean cancelWon = cancelStatus == 200 && payStatus == 409;
+                check(payWon || cancelWon,
+                        "HTTP 支付取消竞争必须 1 个 200、1 个 409: pay=" + payStatus + ", cancel=" + cancelStatus);
 
-                // 6) 查询步骤 5 竞争收敛后的真实可用库存（pay 赢剩 18，cancel 赢剩 20），再 30 并发抢购
+                // 6) 先验证可用库存符合赢家的业务效果，再用这个独立预期验证并发抢购。
+                int expectedRemaining = payWon ? 18 : 20;
                 HttpResponse<String> beforeFlash = get(client, base + "/api/skus/sku-book", null);
+                check(beforeFlash.statusCode() == 200, "竞争后库存查询应返回 200: " + beforeFlash.statusCode());
                 int remaining = parseIntOrDefault(parseFlatJson(beforeFlash.body()).get("available"), -1);
-                check(remaining == 18 || remaining == 20, "竞争后可用库存只可能是 18 或 20: " + remaining);
+                check(remaining == expectedRemaining,
+                        "竞争结束后库存与赢家不一致: pay=" + payStatus + ", cancel=" + cancelStatus
+                                + ", expected=" + expectedRemaining + ", actual=" + remaining);
 
                 ExecutorService buyers = Executors.newFixedThreadPool(30);
                 try {

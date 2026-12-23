@@ -30,7 +30,7 @@ RocketMQ 5.x gRPC PushConsumer/SimpleConsumer 与 remoting `SendResult`/selector
 
 敏感成功操作审计优先与业务同事务或事务 Outbox，防止主业务回滚但审计成功、业务成功但审计丢失。是否允许 best-effort 必须按风险定。旧两项目同时分配的时间表存在工作量冲突，新路线以依赖和 Gate 逐步推进。
 
-当前只运行 JDK 21 规则 Demo，未验证上述数据库/Redis/MQ 协议；实施前必须补时序、故障注入和真实集成测试。
+[项目 01](project-01-order-system/README.md)已运行 JDK 21 本地 HTTP/WAL，项目 02 仍为规则 Demo。两者都未验证上述数据库、Redis 或 MQ 协议；真实集成前须明确时序、故障注入与验收依据。
 
 ## 8. 第二轮审查后的状态（2026-12-18）
 

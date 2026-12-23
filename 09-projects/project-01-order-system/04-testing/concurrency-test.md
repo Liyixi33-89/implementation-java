@@ -1,9 +1,11 @@
 # 并发测试任务
 
-已使用 `CyclicBarrier` 与 `CountDownLatch`（5s 超时，不用 `Thread.sleep` 猜测）在应用层与真实 HTTP 入口两层执行并发竞争测试：
+应用层与 HTTP 层都用 `CyclicBarrier` 对齐并发起点，用 `CountDownLatch` 或 `Future.get` 限时等待结果，不靠 `Thread.sleep` 猜测顺序。从仓库根目录运行 `python -B scripts/run_examples.py`。
 
-1. **高并发抢购库存守恒（应用层）**：20 个并发线程同时抢购 5 件 `hot-sku` → 实测恰好 **5 次成功、15 次 `INSUFFICIENT_STOCK`**，最终 `available=0, locked=5`（`OrderApplication.java`）。
-2. **高并发抢购（真实 HTTP 入口）**：30 个并发 `HttpClient` 请求同时 POST `/api/orders` 抢购剩余 18 件库存 → 实测恰好 **18 次 HTTP 201、12 次 HTTP 422**（`OrderHttpServer.java`）。
-3. **支付与取消并发竞争**：2 个并发线程通过 `CyclicBarrier` 同时向同一订单提交 `pay` 与 `cancel`（应用层与 HTTP 层各跑一轮）→ 实测 **1 个赢家（200）、1 个冲突（409 `STATE_CONFLICT`）**，结束后逐笔对账 0 差异。
+| 场景 | 断言 | 代码 |
+| --- | --- | --- |
+| 应用层超卖检查 | 20 个请求抢 5 件：5 次成功、15 次 `INSUFFICIENT_STOCK`，最终 `available=0, locked=5` | [OrderApplication](../code/order/application/OrderApplication.java) |
+| HTTP 支付与取消竞争 | 两个请求同时提交，同一订单必须恰好一个返回 200、一个返回 409。支付成功则可用库存 18，取消成功则释放 2 件，可用库存 20 | [OrderHttpServer](../code/order/interfaces/OrderHttpServer.java) |
+| HTTP 并发抢购 | 先核对库存是否与赢家一致，再发 30 个请求。支付获胜时应为 18 次 201、12 次 422；取消获胜时应为 20 次 201、10 次 422。最终可用库存为 0，对账通过 | [OrderHttpServer](../code/order/interfaces/OrderHttpServer.java) |
 
-**边界声明**：以上为单进程有界多线程 + 本地 WAL 文件并发实测；跨进程多实例共享 MySQL/Redis 锁竞争将在后续集成真实中间件后验证。
+表中的两种 HTTP 分支是测试预期；单轮竞争只发生其中一种，整套示例通过不代表两种调度结果都已分别出现。应用层和 HTTP 端到端测试在同一 JVM 内运行，HTTP 用本地 WAL 文件；不验证跨进程共享持久层、真实 InnoDB/Redis 锁语义或生产容量。
