@@ -40,7 +40,7 @@
 
 ## 当前交付边界
 
-这是知识库初始版本：完整目录与索引、Java 基础详细清单、代表性单主题正文、JDK 21 零依赖示例及自动校验。未写正文的主题明确标记 planned，项目目录提供需求/架构/测试/报告入口与最小代码，不冒充完整系统。
+这是学习与实战知识库：[主题目录](00-overview/topic-catalog.json)记录内容成熟度与前置依赖，[示例清单](scripts/examples.json)登记 JDK 21 零第三方依赖的示例，[面试题库](10-interview/README.md)用于串联验证与复盘。项目 01 已具备本地 HTTP、WAL 重放与端到端测试，其余项目仍是规则 Demo；尚无真实 MySQL/Redis/MQ 项目集成证据。
 
 `docs/` 保留早期路线和两份评审大纲，作为历史参考；其中预扣恢复、幂等独立事务、QPS 示例、重叠排期等尚有风险，见 [历史方案边界登记](09-projects/legacy-review.md)。**不要直接把历史文件当已验证实施协议**。
 
@@ -55,7 +55,7 @@ python -B scripts/test_validate_kb.py
 python -B scripts/test_rule_contracts.py
 ```
 
-校验元数据、ID/前置关系、相对链接、学习状态、索引、Markdown 结构与规则契约；编译运行所有登记的 Java 示例；并验证门禁本身会把违规样本判为失败。测试产物使用系统临时目录并自动清理。CI 在 `.github/workflows/knowledge-base.yml` 中执行同样三项。
+这些命令校验元数据、ID/前置关系、索引、链接、学习状态和规则契约，编译运行登记的 Java 示例，并验证门禁会拒绝违规样本。临时产物自动清理。[CI](.github/workflows/knowledge-base.yml)执行前三项；规则契约测试可在本地补跑。
 
 ## Agent 与贡献
 

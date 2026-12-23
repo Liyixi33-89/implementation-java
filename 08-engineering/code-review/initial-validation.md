@@ -152,6 +152,13 @@
 - 更新 `00-overview/glossary.md`（9 处由目录索引改为指向各自正式 `.md` 正文）及清理 `java-equality`、`java-list`、`concurrency-jmm`、`08-engineering/unit-testing/README.md`、`04-database/mysql/examples/README.md` 中的过时 `planned` 链接。
 - 扩写最早一批偏薄的 8 篇核心基础正文（`java-types`、`java-control`、`java-strings`、`java-oop`、`java-equality`、`java-records`、`java-list`、`java-map`）的底层原理、边界陷阱与面试问答。
 
+## 面试专题与示例复验（2026-12-23）
+
+- 补齐 [面试题库](../../10-interview/README.md)的 8 个专题，共 40 题。题内区分原理、故障和动手断言，模拟结果不当成真实中间件证据。
+- 增加 [JDK 21 虚拟线程](../../03-concurrency/virtual-threads/concurrency-virtual-threads.md)专题与示例；同时验证数值构造和溢出、JMM 发布、缓存过期，以及订单 HTTP 竞争与库存断言。
+- Windows 11、JDK 21.0.12.1、Python 3.11.9。`python -B scripts/run_examples.py` 退出 0，日志为 `PASS examples: 99 compiled and executed; no learner progress changed.`；`test_validate_kb.py` 7/7、`test_rule_contracts.py` 8/8 通过。
+- 未重跑完整压测，未引入第三方依赖或验证真实 MySQL、Redis、RocketMQ。个人学习状态未改变；新增主题以 `not-started / L0` 登记。
+
 ## 不证明什么
 
 上述项目一交付证明单机进程内 HTTP 协议、分层架构、WAL 重放恢复、线程并发竞争与本地压测特征成立；**仍未运行真实 MySQL 8.0 InnoDB / Redis / RocketMQ、跨进程分布式并发或分布式系统（project-02 / project-03）**。个人进度全 not-started/L0，仍需独立练习与原理验收。
