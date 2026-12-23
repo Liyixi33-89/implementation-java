@@ -90,6 +90,7 @@
     {"path": "06-middleware/examples/ElasticsearchDemo.java", "main": "ElasticsearchDemo", "topic": "middleware-es"},
     {"path": "07-distributed-system/examples/DistributedTransactionDemo.java", "main": "DistributedTransactionDemo", "topic": "dist-transaction"},
     {"path": "03-concurrency/examples/ThreadPoolDemo.java", "main": "ThreadPoolDemo", "topic": "concurrency-thread-pool"},
+    {"path": "03-concurrency/examples/VirtualThreadsDemo.java", "main": "VirtualThreadsDemo", "topic": "concurrency-virtual-threads"},
     {"path": "09-projects/project-01-order-system/code/OrderLifecycleDemo.java", "main": "OrderLifecycleDemo", "project": "project-01-order-system"},
     {"path": "09-projects/project-01-order-system/code/order/domain/OrderDomain.java", "main": "order.domain.OrderDomain", "project": "project-01-order-system"},
     {"path": "09-projects/project-01-order-system/code/order/infrastructure/WalOrderStore.java", "main": "order.infrastructure.WalOrderStore", "project": "project-01-order-system"},

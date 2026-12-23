@@ -53,6 +53,7 @@ L0 未评估；L1 概念；L2 原理；L3 独立编码；L4 故障分析。完�
 | concurrency-atomic | not-started | L0 | - | - |
 | concurrency-queue | not-started | L0 | - | - |
 | concurrency-thread-pool | not-started | L0 | - | - |
+| concurrency-virtual-threads | not-started | L0 | - | - |
 | concurrency-future | not-started | L0 | - | - |
 | concurrency-map | not-started | L0 | - | - |
 | mysql-index | not-started | L0 | - | - |
@@ -106,6 +107,6 @@ L0 未评估；L1 概念；L2 原理；L3 独立编码；L4 故障分析。完�
 
 ## 未解决问题
 
-- 未有个人验收记录；其余 planned 主题需逐步撰写。
-- MySQL、Redis、Spring、MQ 的真实集成与压测尚未执行。
-- 历史项目草案的恢复窗口待实施前评审，详见项目索引。
+- 尚无个人验收证据；按起步诊断、独立练习与追问记录推进。题库和示例的交付不更新本表的个人状态。
+- 项目 01 有本地 HTTP/WAL 压测记录；真实 MySQL、Redis、Spring、MQ 集成与多实例压测尚未执行。
+- 历史项目草案的恢复窗口待实施前评审，详见 [项目索引](../09-projects/README.md)。

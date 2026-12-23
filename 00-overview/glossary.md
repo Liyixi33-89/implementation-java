@@ -1,6 +1,6 @@
 # 概念归属与检索
 
-同一概念只在主模块维护原理，其他模块和项目引用；主题 ID 见 [topic-catalog.json](topic-catalog.json)。当前全库 89 个主题正文均已交付，下表直接索引各核心概念的主正文与边界约束。
+同一概念只在主模块维护原理，其他模块和项目引用。主题 ID、前置与内容状态见 [主题目录](topic-catalog.json)；下表直接索引核心概念的主正文与使用边界。
 
 | 概念 | 主正文 | 区分与边界 |
 | --- | --- | --- |
@@ -9,6 +9,7 @@
 | JVM 数据区 | [jvm-memory](../02-jvm/runtime-data-area/jvm-memory.md) | 堆/栈/元空间布局，不等于 JMM |
 | JMM | [concurrency-jmm](../03-concurrency/volatile/concurrency-jmm.md) | 可见性/有序性/原子性，与 JVM 内存区分开 |
 | 线程池 | [concurrency-thread-pool](../03-concurrency/thread-pool/concurrency-thread-pool.md) | 不把锁/AQS 正文塞进本篇 |
+| 虚拟线程 | [concurrency-virtual-threads](../03-concurrency/virtual-threads/concurrency-virtual-threads.md) | 任务调度和下游资源上限分开；注意 JDK 21 pinning |
 | MVCC | [mysql-mvcc](../04-database/mysql/isolation/mysql-mvcc.md) | 快照读可见性，不等于当前读/业务约束 |
 | Redis 数据结构 | [redis-structures](../04-database/redis/data-structures/redis-structures.md) | 数据编码与分布式锁分开 |
 | Redis 分布式锁 | [dist-lock](../07-distributed-system/distributed-lock/dist-lock.md) | 租约会失效，必要时配 fencing token |

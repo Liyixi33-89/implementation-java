@@ -738,6 +738,23 @@
       "content_status": "reviewed"
     },
     {
+      "id": "concurrency-virtual-threads",
+      "directory": "03-concurrency/virtual-threads",
+      "path": "03-concurrency/virtual-threads/concurrency-virtual-threads.md",
+      "title": "JDK 21 虚拟线程与阻塞任务",
+      "hours": 3,
+      "prerequisites": [
+        "concurrency-threads",
+        "concurrency-thread-pool"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "medium",
+      "practice": "用虚拟线程执行阻塞任务，验证下游并发上限与超时后的协作取消",
+      "acceptance": "解释载体与 JDK 21 pinning，独立实现并验证并发上限、资源归还和超时边界",
+      "content_status": "reviewed"
+    },
+    {
       "id": "concurrency-future",
       "directory": "03-concurrency/completable-future",
       "path": "03-concurrency/completable-future/concurrency-future.md",

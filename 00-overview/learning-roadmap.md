@@ -33,6 +33,7 @@ flowchart LR
 
 - 阅读 [第一阶段详细清单](../01-java-core/foundation-checklist.md)，对照主题目录前置 ID；没有正文的主题先待撰写，不跳成“已学”。
 - 本周只选 1-3 个主题，按十二节闭环：理解 → 编码 → 测试 → 原理追问 → 验收 → 复盘。
+- 阶段二练完线程与平台线程池后，可对照 [JDK 21 虚拟线程](../03-concurrency/virtual-threads/concurrency-virtual-threads.md)验证阻塞任务的下游容量与取消边界。
 - 所有个人状态在 [学习进度](learning-progress.md)，实际证据写到 evidence。
 - [历史 24 周路线](../docs/00-学习路线思维导图.md)仅供参考，新四阶段计划与等级定义优先。
 

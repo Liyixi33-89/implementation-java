@@ -12,6 +12,7 @@
 - [juc](juc/README.md)
 - [locks](locks/README.md)
 - [thread-pool](thread-pool/README.md)
+- [virtual-threads](virtual-threads/README.md)
 - [completable-future](completable-future/README.md)
 - [concurrent-collections](concurrent-collections/README.md)
 - [atomic](atomic/README.md)
@@ -28,5 +29,6 @@
 | `concurrency-atomic` | [CAS 与原子类](atomic/concurrency-atomic.md) | reviewed | L3 |
 | `concurrency-queue` | [BlockingQueue 与资源边界](juc/concurrency-queue.md) | reviewed | L3 |
 | `concurrency-thread-pool` | [线程池执行流程与拒绝策略](thread-pool/concurrency-thread-pool.md) | reviewed | L3 |
+| `concurrency-virtual-threads` | [JDK 21 虚拟线程与阻塞任务](virtual-threads/concurrency-virtual-threads.md) | reviewed | L3 |
 | `concurrency-future` | [CompletableFuture 与超时](completable-future/concurrency-future.md) | reviewed | L3 |
 | `concurrency-map` | [ConcurrentHashMap](concurrent-collections/concurrency-map.md) | reviewed | L3 |
