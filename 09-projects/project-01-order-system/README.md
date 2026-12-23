@@ -1,14 +1,14 @@
 # 用户与订单管理系统
 
-目标：阶段一基础切片，阶段三业务可靠性。完整系统状态：planned；当前已提供最小规则代码，不冒充项目完成。
+目标：阶段一基础切片，阶段三业务可靠性。当前进度：**JDK 21 零第三方依赖分层可运行工程已落地**（Domain / WAL 持久化与重放 / Application / JDK `HttpServer` 端点 / 本地基准压测）；真实 Spring Boot / MySQL / Redis / RocketMQ 跨进程部署仍为 planned。
 
-业务范围：用户自己的订单、商品/SKU、available/locked 生命周期、支付取消竞争；后续本地事务、券与 Outbox。
+业务范围：用户自己的订单、商品/SKU、`available/locked/sold` 与 `reservation` 归属生命周期、支付取消竞争、事务性幂等指纹与恢复核查、本地事务 Outbox 与强审计、逐笔对账。
 
-架构方向：模块化单体；所有写操作同数据源，本地事务包含状态、库存、流水、幂等结果。
+架构方向：端口与适配器（DIP）；所有业务事实写入在同一事务单元中提交，包含状态、预扣明细、库存、流水、Outbox 与审计记录。
 
 ## 当前代码
 
-[代码入口](code/README.md)：`OrderLifecycleDemo.java`；统一脚本编译运行其断言。
+[代码入口](code/README.md)：保留基础规则 `OrderLifecycleDemo.java`，并新增 `order.domain`、`order.infrastructure`、`order.application`、`order.interfaces`、`order.app` 分层工程，统一脚本 `run_examples.py` 全部编译运行通过。
 
 ## 项目文档
 

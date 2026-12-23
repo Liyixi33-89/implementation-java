@@ -29,7 +29,7 @@ def main() -> int:
         output = Path(folder)
         for example in manifest['examples']:
             run(['javac', '--release', str(manifest['jdk_release']), '-encoding', 'UTF-8',
-                 '-d', str(output), str(ROOT / example['path'])])
+                 '-cp', str(output), '-d', str(output), str(ROOT / example['path'])])
             result = run(['java', '-cp', str(output), example['main']])
             if f'PASS {example["main"]}:' not in result.stdout:
                 raise RuntimeError(f'Missing PASS marker: {example["main"]}')

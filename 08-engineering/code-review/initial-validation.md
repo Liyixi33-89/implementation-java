@@ -138,6 +138,14 @@
 
 `validate_kb.py` 通过：89 主题全部有正文（89 篇正文 / 0 planned / 93 个示例）；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 项目一分层可运行工程落地（2026-12-23）
+
+在 `09-projects/project-01-order-system/code/` 新增纯 JDK 21 零第三方依赖分层工程（`OrderDomain`、`WalOrderStore`、`OrderApplication`、`OrderHttpServer`、`OrderBenchmarkRunner`），更新 `scripts/run_examples.py` 支持编译期类路径复用，全部登记到 `scripts/examples.json`。
+
+- `python -B scripts/run_examples.py`：98/98 通过（`javac 21.0.12.1`）。
+- 本地 HTTP 基准压测实测（`OrderBenchmarkRunner --bench`，Windows 11 / 16 CPUs / 本地 WAL）：三组 300 请求对照实测与对账归档于 `09-projects/project-01-order-system/06-reports/benchmark-report.md`。
+- `validate_kb.py` 通过：89 主题（89 正文 / 0 planned）、98 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
+
 ## 不证明什么
 
-未运行 MySQL/Redis/MQ/HTTP、跨进程并发、实际压测；没有吞吐量、覆盖率、全链路一致性结论。最小项目只验证单进程规则。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述项目一交付证明单机进程内 HTTP 协议、分层架构、WAL 重放恢复、线程并发竞争与本地压测特征成立；**仍未运行真实 MySQL 8.0 InnoDB / Redis / RocketMQ、跨进程分布式并发或分布式系统（project-02 / project-03）**。个人进度全 not-started/L0，仍需独立练习与原理验收。
