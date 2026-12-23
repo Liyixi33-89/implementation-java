@@ -46,7 +46,7 @@ estimated_hours: 4
 java 04-database/redis/examples/RedisCacheDemo.java
 ```
 
-期望 `PASS RedisCacheDemo`。
+期望 `PASS RedisCacheDemo`。示例在同一条目内保存值和 TTL，原子检查并删除当前过期条目，避免迟到的过期清理误删新回填。它只验证进程内模型的断言，不验证 Redis 节点的并发语义、分布式互斥或真实回源超时。
 
 ## 7. 实战练习
 

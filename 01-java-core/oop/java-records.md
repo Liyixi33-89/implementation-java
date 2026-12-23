@@ -29,7 +29,9 @@ estimated_hours: 2
 
 ## 4. 底层原理
 
-`javac` 将 `record` 编译为继承 `java.lang.Record` 的 `final` 类，因此它**不能再继承其他类，也不能被子类继承**，但可以实现接口、定义静态工厂或实例计算方法。其自动生成的 `equals`/`hashCode`/`toString` 在字节码中并非手写冗长代码，而是通过 `invokedynamic` 委派给 `ObjectMethods.bootstrap`，由运行时绑定字段句柄完成比对。需要注意：如果组件类型包含数组（例如 `byte[]`），默认生成的 `equals` 与 `hashCode` 对数组组件执行**引用比较**（即只比地址不比内容），这类场景必须手动重写 `equals`/`hashCode` 并使用 `Arrays.equals` 与防御拷贝；而序列化时 `record` 直接走规范构造器反序列化重建（绕过传统普通类跳过构造器直接反射赋字段的安全漏洞），因此紧凑构造器的校验在反序列化时同样生效。
+`record` 是隐式 `final` 的类，父类固定为 `java.lang.Record`，仍可实现接口、定义工厂和实例方法。OpenJDK 21 的 `javac` 通常用 `invokedynamic` 和 `ObjectMethods.bootstrap` 实现隐式生成的 `equals`、`hashCode` 与 `toString`；语言层约定比较的是组件。
+
+数组组件默认按数组身份判等，不按数组内容判等。若业务需要内容相等，可以改用不可变的组件类型；若保留数组，内容语义须成对重写 `equals`/`hashCode`，并在入口和访问器两侧防御拷贝。对于实现 `Serializable` 的 `record`，**Java 原生对象反序列化**调用规范构造器，因此其中的校验仍会执行；这不表示任意 JSON 框架行为相同，也不意味着应反序列化不可信数据。
 
 ## 5. 执行流程
 

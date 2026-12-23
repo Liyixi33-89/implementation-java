@@ -29,7 +29,9 @@ estimated_hours: 3
 
 ## 4. 底层原理
 
-在真实工程中，很少有“已知持有节点引用、在链表中间直接插入”的场景，因此 `LinkedList` 在任意中间索引插删时往往要先花费 $O(n)$ 指针跳跃寻址，且链节点分散在堆上对 CPU L1/L2 缓存极不友好，绝大多数列表场景 `ArrayList` 综合表现明显更优（而队头队尾频繁出入队应选 `ArrayDeque` 而非 `LinkedList`）。遍历删除时，增强 `for` 循环在编译后会转为 `Iterator` 遍历；如果循环体里直接调用 `list.remove(item)`，集合 `modCount` 加一但迭代器的 `expectedModCount` 未同步更新，下一次 `next()` 立即报错（唯一例外是恰巧删掉倒数第二个元素使 `hasNext()` 直接返回 `false` 从而绕过检查——这种偶发不报错极其危险）。此外，`list.subList(from, to)` 返回的是原列表的切片视图（共用底层数组且绑定原 `modCount`），对原列表做结构修改会导致所有子视图失效并抛 CME。
+`LinkedList` 按索引在中间插删通常先付出 $O(n)$ 的定位成本；迭代器已经定位后，修改链接才是 $O(1)$。`ArrayList` 在中间删除需要移动后续引用，但数组访问和顺序遍历通常有更好的局部性；双端队列场景可优先评估 `ArrayDeque`。
+
+对 `List` 的增强 `for` 使用迭代器。在循环中直接结构性修改 `ArrayList`，可能让 `modCount` 与迭代器记录不一致；`next()` 检查到时会抛异常，但 `hasNext()` 可能先结束循环，不能把是否抛异常当成正确性证据。`subList(from, to)` 返回背靠原列表的视图；绕开该视图对 backing list 做结构修改后，视图行为未定义，OpenJDK 的 `ArrayList` 在部分操作中会检测并抛 CME。需要独立结果时复制切片。
 
 ## 5. 执行流程
 

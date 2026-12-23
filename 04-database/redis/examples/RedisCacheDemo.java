@@ -1,8 +1,7 @@
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,31 +24,21 @@ public final class RedisCacheDemo {
     }
 
     static final class Cache {
-        final Map<String, String> values = new ConcurrentHashMap<>();
-        final Map<String, Long> expireAt = new ConcurrentHashMap<>();
-        int gets, sets, deletes;
+        private record Entry(String value, Long expiresAt) {}
+
+        private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
+        final AtomicInteger gets = new AtomicInteger();
 
         String get(String key, long now) {
-            gets++;
-            Long at = expireAt.get(key);
-            if (at != null && at <= now) {
-                values.remove(key);
-                expireAt.remove(key);
-                return null;
-            }
-            return values.get(key);
+            gets.incrementAndGet();
+            // 同一个键原子地检查和删除过期条目，不会用旧 TTL 删掉新回填的值。
+            Entry entry = entries.computeIfPresent(key, (ignored, current) ->
+                    current.expiresAt() != null && current.expiresAt() <= now ? null : current);
+            return entry == null ? null : entry.value();
         }
 
         void set(String key, String value, long now, long ttl) {
-            sets++;
-            values.put(key, value);
-            if (ttl > 0) expireAt.put(key, now + ttl);
-        }
-
-        void delete(String key) {
-            deletes++;
-            values.remove(key);
-            expireAt.remove(key);
+            entries.put(key, new Entry(Objects.requireNonNull(value), ttl > 0 ? Math.addExact(now, ttl) : null));
         }
     }
 
@@ -102,6 +91,11 @@ public final class RedisCacheDemo {
         read("ghost", db, cache, 100, 300);
         check(db.reads == beforeEmpty + 2, "空值 TTL 到期后应再次回源");
 
+        // 覆盖写必须同时替换值和过期策略，不能让新值继承旧 TTL。
+        cache.set("refresh", "old", 0, 1);
+        cache.set("refresh", "new", 0, -1);
+        check("new".equals(cache.get("refresh", 1)), "不带 TTL 的覆盖写应清除旧过期时间");
+
         // 3) 缓存击穿：热点 key 过期瞬间大量并发回源；互斥重建只回源一次
         Db hotDb = new Db();
         hotDb.rows.put("hot", "hot-value");
@@ -142,15 +136,15 @@ public final class RedisCacheDemo {
         // 5) 热点 key：本地缓存加一层，减少 Redis 访问
         Map<String, String> local = new HashMap<>();
         Map<String, Long> localExpire = new HashMap<>();
-        cache.gets = 0;
+        cache.gets.set(0);
         long now = 1000;
         // 第一次读：本地无 → 读 Redis → 写入本地（短 TTL 50ms）
         local.put("p1", read("p1", db, cache, now, 300));
         localExpire.put("p1", now + 50);
-        int redisGets = cache.gets;
+        int redisGets = cache.gets.get();
         // 第二次读（仍在 50ms 内）：直接命中本地，不访问 Redis
         String second = localExpire.get("p1") > now ? local.get("p1") : read("p1", db, cache, now, 300);
-        check("v1".equals(second) && cache.gets == redisGets, "本地缓存应减少 Redis 访问");
+        check("v1".equals(second) && cache.gets.get() == redisGets, "本地缓存应减少 Redis 访问");
 
         // 6) 逻辑过期（stale-while-revalidate）：过期后先返回旧值，同时触发重建
         Cache logical = new Cache();

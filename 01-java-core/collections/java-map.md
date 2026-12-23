@@ -58,24 +58,24 @@ java 01-java-core/examples/MapDemo.java
 ## 8. 常见问题
 
 - **用 `map.get(k) == null` 判断键是否存在**：无法区分“键不存在”与“键存在但值为 `null`”，需要显式区分时应调用 `containsKey(k)` 或避免在 `Map` 中存放 `null` 值。
-- **在 `computeIfAbsent` 的计算函数中修改同一个 `HashMap`**：会改变 `modCount` 导致 JDK 9+ 直接抛出 `ConcurrentModificationException`（例如递归计算斐波那契/树路径时误入此坑）。
+- **在 `computeIfAbsent` 的映射函数中修改同一个 `HashMap`**：违背映射函数约定，结构修改可被尽力检测并抛 `ConcurrentModificationException`。不要用是否抛错来判断这种写法是否安全。
 - **对含有 `null` 值的映射直接调用 `Map.copyOf`**：`Map.copyOf` 遇到任何 `null` 键或值都会立刻抛出 `NullPointerException`。
 - **误以为 `HashMap` 插入少量整数键的遍历顺序就是确定的**：一旦发生扩容或改用字符串键，顺序即完全不可依赖；需要稳定顺序必须选用 `LinkedHashMap`。
 
 ## 9. 性能与风险
 
-`HashMap` 负载因子默认 `0.75`，构造时若已知需放入 $N$ 个条目，传入初始容量应算作 `(int) Math.ceil(N / 0.75) + 1`（或直接用 JDK 19+ 新增的 `HashMap.newHashMap(N)` 静态工厂自动换算），否则默认容量 16 面对上万键会连续触发近十次扩容与全表 rehash。无需排序的纯粹去重切勿使用 `TreeSet`/`TreeMap`，以免把 $O(1)$ 变成 $O(\log n)$。多线程并发读写必须使用 `ConcurrentHashMap`。
+`HashMap` 默认负载因子为 `0.75`。已知预期映射数量时，JDK 19+ 可用 `HashMap.newHashMap(expectedMappings)` 估算容量；不是越大越好，容量也影响空间和遍历。哈希分布良好时普通查找通常为常数时间；需要排序或范围查询时再考虑有序结构。并发读写应选择适合的同步方式（例如 `ConcurrentHashMap` 或封装在同一外部锁中）；单键原子不等于多键业务操作原子。
 
 ## 10. 面试问题
 
 1. `map.get(key) == null` 有什么语义盲区？为什么 `ConcurrentHashMap` 禁止 `null` 键和 `null` 值？
    - 答题要点：单线程下可能是键不存在或值为 `null`，可用 `containsKey` 区分；但在并发场景下，`get` 返回 `null` 后再调 `containsKey` 的间隙状态可能已被其他线程修改，无法保持判断原子性，因此 `ConcurrentHashMap` 从契约上彻底禁止 `null`。
 2. `put`、`putIfAbsent`、`computeIfAbsent` 与 `merge` 各适合什么场景？
-   - 答题要点：`put` 强制覆盖；`putIfAbsent` 适合非空值先占坑并返回旧值用于冲突核对；`computeIfAbsent` 延迟构造缺省容器避免空转分配；`merge` 适合原子累加计数或带逻辑合并。
+   - 答题要点：`put` 强制覆盖；`putIfAbsent` 适合非空值先占坑并返回旧值用于冲突核对；`computeIfAbsent` 延迟构造缺省容器避免空转分配；`merge` 适合累加或自定义合并；并发原子性取决于实现，例如 `ConcurrentHashMap` 的单键合并。
 3. `HashMap`、`LinkedHashMap`、`TreeMap` 的底层结构、有序性及选型依据？
    - 答题要点：数组+链表/红黑树（无序，$O(1)$）、哈希表+双向链表（插入/访问序，$O(1)$）、红黑树（按比较器有序，$O(\log n)$）。
 4. 为什么不要在 `computeIfAbsent` 的 lambda 中再向同一个 `Map` 插入其他键？
-   - 答题要点：破坏结构修改计数 `modCount`，在 `HashMap` 下抛 CME，而在 `ConcurrentHashMap` 下甚至可能导致同一桶位递归加锁死锁（自旋/阻塞）。
+   - 答题要点：`HashMap` 会尽力检测结构性修改并可能抛 CME；`ConcurrentHashMap` 的映射函数不得更新同一个 Map，可检测的递归更新可能抛 `IllegalStateException`。不要把其他键的更新嵌在回调里。
 
 ## 11. 验收标准
 

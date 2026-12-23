@@ -30,7 +30,9 @@ estimated_hours: 2
 
 ## 4. 底层原理
 
-编译期可确定的字符串常量拼接（如 `"a" + "b"`）会被 `javac` 直接折叠为单一常量进入字符串常量池（位于 JVM 堆内存中）；运行期包含变量的单条表达式拼接在 JDK 9+ 编译为 `invokedynamic` 调用 `StringConcatFactory`，会预先算好总长度一次分配 `byte[]`，避免了早期版本隐式创建多个 `StringBuilder`。但在循环体里写 `s += item` 无法被 `StringConcatFactory` 跨迭代合并，每次循环都会生成新的 `StringBuilder` 与目标数组，造成 $O(N^2)$ 拷贝开销。在字符编码层面，一个 `char` 只有 16 位，而 Emoji 或生僻字属于辅助平面字符，占用两个 `char`（代理对），因此简单按 `substring(0, limit)` 截断可能切碎代理对产生乱码。
+字符串常量表达式（例如 `"a" + "b"`）在编译期折叠为可共享的常量。JDK 9+ 的 `javac` 通常用 `invokedynamic` 和 `StringConcatFactory` 处理含变量的单条拼接表达式；不保证一定分配某种中间对象。循环里反复执行 `s += item` 通常反复复制已经增长的前缀；如果每次追加长度接近，累计复制可能达到二次量级。循环外建一个 `StringBuilder` 可以避免反复重建前缀。
+
+`char` 是 UTF-16 代码单元。辅助平面代码点占两个代码单元，按 `substring` 索引截断可能切断代理对。按代码点截断能保住代理对，但不保证保留由多个代码点组成的用户可见字符。
 
 ## 5. 执行流程
 

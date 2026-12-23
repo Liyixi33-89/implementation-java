@@ -23,8 +23,9 @@ public final class StringDemo {
 
         String joined = String.join(",", "a", "b", "c");
         check("a,b,c".equals(joined), "join 结果错误");
+        check("a,b,".split(",").length == 2, "默认 split 应丢弃尾部空串");
         String[] parts = "a,b,".split(",", -1);
-        check(parts.length == 3, "limit=-1 应保留尾部空串");
+        check(parts.length == 3 && parts[2].isEmpty(), "limit=-1 应保留尾部空串");
 
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < 3; i++) builder.append(i).append(';');

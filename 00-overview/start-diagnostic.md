@@ -2,7 +2,7 @@
 
 ## 一、现在能不能开始学
 
-能。规则与工具已可执行，不需要等 85 篇正文全写完——正文可以边学边写，学习本身就在验证正文。
+能。先按 [主题目录](topic-catalog.json) 查当前正文和前置 ID，不必通读全库。目录里的内容状态不是个人验收进度。
 
 但**不是所有人都从第一篇开始**。先做诊断，再决定起点。
 
@@ -37,9 +37,9 @@
 
 | 项 | 通过标准 | 命令 |
 | --- | --- | --- |
-| 环境 | `javac 21`、`python 3.12` 可用 | `javac -version` |
-| 结构 | 89 主题、链接、索引一致 | `python -B scripts/validate_kb.py` |
-| 示例 | 8 个示例编译运行通过 | `python -B scripts/run_examples.py` |
+| 环境 | JDK 21、Python 3.10+ 可用 | `javac -version; python --version` |
+| 结构 | 主题目录、索引、进度表和链接一致 | `python -B scripts/validate_kb.py` |
+| 示例 | 全部已登记示例编译运行通过 | `python -B scripts/run_examples.py` |
 | 门禁 | 违规样本确实失败 | `python -B scripts/test_validate_kb.py` |
 
 四项全绿即可开工。任一项失败先修工具，不要带病学习。

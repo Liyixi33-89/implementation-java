@@ -1,4 +1,5 @@
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -24,45 +25,50 @@ public final class JmmDemo {
             payload = "payload";
             ready = true; // volatile 写
         });
-        Thread reader = new Thread(() -> {
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        FutureTask<String> observed = new FutureTask<>(() -> {
+            long startedAt = System.nanoTime();
             while (!ready) { // volatile 读
-                if (System.nanoTime() > deadline) throw new AssertionError("等待超时");
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                check(System.nanoTime() - startedAt < TimeUnit.SECONDS.toNanos(5), "等待发布超时");
                 Thread.onSpinWait();
             }
+            return payload; // 由读线程读取，避免主线程 join 写线程后代读
         });
-        writer.start();
-        reader.start();
-        writer.join(5000);
-        reader.join(5000);
-        check("payload".equals(payload), "volatile 写后读应能看到之前的数据");
+        new Thread(observed, "publication-reader").start();
+        try {
+            writer.start();
+            check("payload".equals(observed.get(5, TimeUnit.SECONDS)), "读线程应看到先于标志写入的数据");
+        } finally {
+            observed.cancel(true);
+        }
 
-        // 2) Thread.start() happens-before 线程内动作
-        AtomicReference<String> started = new AtomicReference<>();
-        Thread t = new Thread(() -> started.set("visible"));
+        // 2) Thread.start() 之前的普通写入对新线程可见
+        String[] beforeStart = new String[1];
+        FutureTask<String> started = new FutureTask<>(() -> beforeStart[0]);
+        Thread t = new Thread(started);
+        beforeStart[0] = "visible";
         t.start();
-        t.join(5000);
-        check("visible".equals(started.get()), "join 后应看到线程内写入");
+        check("visible".equals(started.get(5, TimeUnit.SECONDS)), "子线程应看到 start 前的写入");
 
-        // 3) Thread.join() happens-before 之后语句
-        AtomicReference<Integer> joined = new AtomicReference<>();
-        Thread u = new Thread(() -> joined.set(7));
+        // 3) join 后确认线程已终止，再读取该线程的普通写入
+        int[] joined = new int[1];
+        Thread u = new Thread(() -> joined[0] = 7);
         u.start();
         u.join(5000);
-        check(joined.get() == 7, "join 后读取应可见");
+        check(!u.isAlive() && joined[0] == 7, "检测到线程终止后应看到它的写入");
 
         // 4) CountDownLatch 建立 happens-before
-        AtomicReference<String> latchValue = new AtomicReference<>();
+        String[] latchValue = new String[1];
         CountDownLatch latch = new CountDownLatch(1);
         Thread producer = new Thread(() -> {
-            latchValue.set("done");
+            latchValue[0] = "done";
             latch.countDown();
         });
         producer.start();
         check(latch.await(5, TimeUnit.SECONDS), "latch 超时");
-        check("done".equals(latchValue.get()), "latch 可见性错误");
+        check("done".equals(latchValue[0]), "latch 可见性错误");
 
-        // 5) final 字段的安全发布
+        // 5) 安全发布后读取 final 字段，此处不单独验证 final 的特殊语义
         FinalBox box = new FinalBox(99);
         AtomicReference<Integer> seen = new AtomicReference<>();
         Thread reader2 = new Thread(() -> seen.set(box.value));
