@@ -296,7 +296,11 @@ public final class OrderHttpServer implements AutoCloseable {
                     callers.awaitTermination(5, TimeUnit.SECONDS);
                 }
 
-                // 6) 剩余 18 件库存，30 个并发下单各买 1 件 → 恰好 18 个 201、12 个 422
+                // 6) 查询步骤 5 竞争收敛后的真实可用库存（pay 赢剩 18，cancel 赢剩 20），再 30 并发抢购
+                HttpResponse<String> beforeFlash = get(client, base + "/api/skus/sku-book", null);
+                int remaining = parseIntOrDefault(parseFlatJson(beforeFlash.body()).get("available"), -1);
+                check(remaining == 18 || remaining == 20, "竞争后可用库存只可能是 18 或 20: " + remaining);
+
                 ExecutorService buyers = Executors.newFixedThreadPool(30);
                 try {
                     CyclicBarrier b2 = new CyclicBarrier(30);
@@ -319,8 +323,8 @@ public final class OrderHttpServer implements AutoCloseable {
                         });
                     }
                     check(l2.await(5, TimeUnit.SECONDS), "并发抢购超时");
-                    check(c201.get() == 18 && c422.get() == 12,
-                            "30 抢 18 应恰好 18 个 201、12 个 422: 201=" + c201.get() + ", 422=" + c422.get());
+                    check(c201.get() == remaining && c422.get() == 30 - remaining,
+                            "30 抢 " + remaining + " 应恰好 " + remaining + " 个 201: 201=" + c201.get() + ", 422=" + c422.get());
                 } finally {
                     buyers.shutdownNow();
                     buyers.awaitTermination(5, TimeUnit.SECONDS);

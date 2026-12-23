@@ -8,4 +8,4 @@
 
 示例：[JUnitDemo](../examples/JUnitDemo.java)。
 
-见 [集成测试](../integration-testing/README.md)（`eng-it`，planned）了解单元测试与集成测试的分工。
+见 [真实数据库集成测试](../integration-testing/eng-it.md)（`eng-it`）了解单元测试与集成测试的分工。

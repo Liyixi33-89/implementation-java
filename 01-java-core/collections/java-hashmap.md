@@ -4,7 +4,7 @@ id: java-hashmap
 category: java-core
 level: foundation
 content_status: reviewed
-verification: unverified
+verification: verified
 priority: high
 prerequisites: ["java-map"]
 tags: ["Java", "HashMap", "JDK21"]

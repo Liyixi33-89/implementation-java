@@ -19,7 +19,7 @@ estimated_hours: 4
 
 ## 2. 前置知识
 
-`concurrency-threads`：[线程基础索引](../thread-basics/README.md)（尚 planned）。需要理解线程与共享变量。
+`concurrency-threads`：[线程生命周期与基础同步](../thread-basics/concurrency-threads.md)。需要理解线程与共享变量。
 
 ## 3. 核心概念
 

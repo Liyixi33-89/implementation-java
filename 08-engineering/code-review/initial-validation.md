@@ -146,6 +146,12 @@
 - 本地 HTTP 基准压测实测（`OrderBenchmarkRunner --bench`，Windows 11 / 16 CPUs / 本地 WAL）：三组 300 请求对照实测与对账归档于 `09-projects/project-01-order-system/06-reports/benchmark-report.md`。
 - `validate_kb.py` 通过：89 主题（89 正文 / 0 planned）、98 个示例；门禁反向 7/7、规则契约 8/8 通过。个人进度仍全部 `not-started / L0`。
 
+## 一致性与元数据收口（2026-12-23）
+
+- 将早期 6 篇正文（`java-control`、`java-oop`、`java-records`、`java-strings`、`java-map`、`java-hashmap`）的元数据 `verification` 同步为 `verified`（对应示例均已通过 `run_examples.py`），至此全部 89 篇正文均为 `reviewed` + `verified`。
+- 更新 `00-overview/glossary.md`（9 处由目录索引改为指向各自正式 `.md` 正文）及清理 `java-equality`、`java-list`、`concurrency-jmm`、`08-engineering/unit-testing/README.md`、`04-database/mysql/examples/README.md` 中的过时 `planned` 链接。
+- 扩写最早一批偏薄的 8 篇核心基础正文（`java-types`、`java-control`、`java-strings`、`java-oop`、`java-equality`、`java-records`、`java-list`、`java-map`）的底层原理、边界陷阱与面试问答。
+
 ## 不证明什么
 
 上述项目一交付证明单机进程内 HTTP 协议、分层架构、WAL 重放恢复、线程并发竞争与本地压测特征成立；**仍未运行真实 MySQL 8.0 InnoDB / Redis / RocketMQ、跨进程分布式并发或分布式系统（project-02 / project-03）**。个人进度全 not-started/L0，仍需独立练习与原理验收。
