@@ -1,6 +1,6 @@
 # API 与事件契约任务
 
-状态：planned；示例当前没有 HTTP 端点。
+状态：已交付本地 HTTP 管理端点（`TaskHttpServer`：`POST /tasks`、`GET /tasks/{id}`、`POST /tasks/{id}/cancel`、`GET /tasks`）；认证权限与分布式事件契约仍为 planned。
 
 定义请求校验、认证权限、requestId/请求指纹、状态查询、错误码；接受异步请求后应可查询最终结果。
 

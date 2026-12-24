@@ -1,6 +1,6 @@
 # 用户与订单管理系统：需求
 
-状态：planned（完整系统尚未实现）。
+状态：本地可运行切片已交付（JDK 21 零依赖分层工程：Domain / WAL 存储 / Application / HTTP 端点 / 本地压测）；真实 MySQL/Redis/MQ 与跨进程部署仍为 planned。
 
 目标能力：阶段一基础切片，阶段三业务可靠性。
 
