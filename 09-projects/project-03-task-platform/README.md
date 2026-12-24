@@ -1,6 +1,6 @@
 # 分布式任务调度平台
 
-目标：阶段四选做，主订单项目验收后实施。完整系统状态：planned；当前已提供最小规则代码，不冒充项目完成。
+目标：阶段四选做，主订单项目验收后实施。当前进度：**JDK 21 零第三方依赖分层切片已落地**（租约/fencing、重试退避、取消、HTTP 管理端点、WAL 重放）；真实 MySQL/MQ 与分布式部署仍 planned。
 
 业务范围：任务注册、有限执行、重试、运行日志、超时、租约/fencing 与恢复。
 
@@ -8,7 +8,7 @@
 
 ## 当前代码
 
-[代码入口](code/README.md)：`TaskLeaseDemo.java`；统一脚本编译运行其断言。
+[代码入口](code/README.md)：保留 `TaskLeaseDemo.java`，新增 `task` 包分层工程（`TaskModels`、`TaskScheduler`、`TaskWorker`、`TaskHttpServer`、`TaskSchedulerTest`）。
 
 ## 项目文档
 

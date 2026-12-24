@@ -117,6 +117,16 @@
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillSliceTest.java", "main": "seckill.SeckillSliceTest", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillHttpServer.java", "main": "seckill.SeckillHttpServer", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillRebuildTest.java", "main": "seckill.SeckillRebuildTest", "project": "project-02-high-concurrency-order"},
-    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillBenchmarkRunner.java", "main": "seckill.SeckillBenchmarkRunner", "project": "project-02-high-concurrency-order"}
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillBenchmarkRunner.java", "main": "seckill.SeckillBenchmarkRunner", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-03-task-platform/code/task/TaskModels.java", "main": "task.TaskModels", "project": "project-03-task-platform"},
+    {"path": "09-projects/project-03-task-platform/code/task/TaskScheduler.java", "main": "task.TaskScheduler", "project": "project-03-task-platform"},
+    {"path": "09-projects/project-03-task-platform/code/task/TaskWorker.java", "main": "task.TaskWorker", "project": "project-03-task-platform"},
+    {"path": "09-projects/project-03-task-platform/code/task/TaskHttpServer.java", "main": "task.TaskHttpServer", "project": "project-03-task-platform"},
+    {"path": "09-projects/project-03-task-platform/code/task/TaskSchedulerTest.java", "main": "task.TaskSchedulerTest", "project": "project-03-task-platform"},
+    {"path": "09-projects/extension-config-platform/code/cfg/ConfigModels.java", "main": "cfg.ConfigModels", "project": "extension-config-platform"},
+    {"path": "09-projects/extension-config-platform/code/cfg/ConfigStore.java", "main": "cfg.ConfigStore", "project": "extension-config-platform"},
+    {"path": "09-projects/extension-config-platform/code/cfg/ConfigClient.java", "main": "cfg.ConfigClient", "project": "extension-config-platform"},
+    {"path": "09-projects/extension-config-platform/code/cfg/ConfigHttpServer.java", "main": "cfg.ConfigHttpServer", "project": "extension-config-platform"},
+    {"path": "09-projects/extension-config-platform/code/cfg/ConfigStoreTest.java", "main": "cfg.ConfigStoreTest", "project": "extension-config-platform"}
   ]
 }

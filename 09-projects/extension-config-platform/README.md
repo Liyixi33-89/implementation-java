@@ -1,6 +1,6 @@
 # 配置与服务治理拓展
 
-目标：P2，非中级主线硬性项目。完整系统状态：planned；当前已提供最小规则代码，不冒充项目完成。
+目标：P2，非中级主线硬性项目。当前进度：**JDK 21 零第三方依赖分层切片已落地**（类型校验、乐观锁版本发布、回滚生成新版本、审计、客户端缓存/订阅、HTTP 管理端点、WAL 重放）；真实 MySQL 与分布式订阅仍 planned。
 
 业务范围：配置版本、发布回滚、校验、审计、客户端缓存与订阅。
 
@@ -8,7 +8,7 @@
 
 ## 当前代码
 
-[代码入口](code/README.md)：`ConfigVersionDemo.java`；统一脚本编译运行其断言。
+[代码入口](code/README.md)：保留 `ConfigVersionDemo.java`，新增 `cfg` 包分层工程（`ConfigModels`、`ConfigStore`、`ConfigClient`、`ConfigHttpServer`、`ConfigStoreTest`）。
 
 ## 项目文档
 

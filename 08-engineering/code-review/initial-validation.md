@@ -197,6 +197,13 @@
 - 本地对照压测实测写入 `06-reports/benchmark-report.md`：充足库存 1000 → 151.2 created/s（P50 77.50ms / P95 99.50ms / P99 108.52ms）；高竞争库存 50 → 总请求 276.2 req/s 但有效成单 46.0/s（P50 36.85ms），两组对账 0 差异。
 - 边界：仍为内存 Redis 替身 + WAL 存储替身，未接真实 MySQL/MQ/Redis 集群。
 
+## 项目三与配置平台工程化（2026-12-24）
+
+- `project-03-task-platform`：新增 `code/task/` 五个类（`TaskModels`、`TaskScheduler`、`TaskWorker`、`TaskHttpServer`、`TaskSchedulerTest`），实现任务注册幂等/冲突、租约 fencing token、重试退避与 DEAD、取消、超时抢占、20 线程抢占互斥、过期租约恢复、WAL 重放、HTTP 管理端点。
+- `extension-config-platform`：新增 `code/cfg/` 五个类（`ConfigModels`、`ConfigStore`、`ConfigClient`、`ConfigHttpServer`、`ConfigStoreTest`），实现类型校验、乐观锁版本发布、回滚生成新版本、审计、客户端缓存/订阅、10 线程并发 CAS 冲突、WAL 重放、HTTP 管理端点。
+- 10 个入口登记到 `scripts/examples.json`；`python -B scripts/run_examples.py`：127/127 通过；结构校验 95 主题 / 0 planned / 127 示例；门禁反向 7/7、规则契约 8/8 通过。
+- 边界：两个工程均为单进程 + WAL 替身，未接真实 MySQL/MQ/分布式部署；`project-01` 接 MySQL80 与 `project-02` 真实 MQ 因需引入第三方客户端依赖，待用户确认。
+
 ## 面试专题与示例复验（2026-12-23）
 
 - 补齐 [面试题库](../../10-interview/README.md)的 8 个专题，共 40 题。题内区分原理、故障和动手断言，模拟结果不当成真实中间件证据。

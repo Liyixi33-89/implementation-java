@@ -5,11 +5,11 @@
 | 项目 | 定位 | 当前代码/范围 |
 | --- | --- | --- |
 | [01 用户与订单管理](project-01-order-system/README.md) | 基础业务切片 → 模块化电商后台 | JDK 21 分层工程 + WAL 持久化 + HttpServer E2E + 本地压测报告（MySQL/Spring 集成 planned） |
-| [02 高并发订单](project-02-high-concurrency-order/README.md) | Redis/MQ/幂等/故障恢复 | 内存请求意图、预扣确认与回滚规则 Demo；持久化恢复和真实中间件 planned |
-| [03 任务调度平台](project-03-task-platform/README.md) | 执行、租约、重试与 fencing | 任务租约 token Demo；分布式部署 planned |
-| [配置治理拓展](extension-config-platform/README.md) | P2 选做 | 版本发布冲突 Demo；非主线验收 |
+| [02 高并发订单](project-02-high-concurrency-order/README.md) | Redis/MQ/幂等/故障恢复 | 双日志恢复切片 + 秒杀预扣切片（意图优先、Redis Lua、重建、HTTP 端点、对照压测）；真实 MySQL/MQ 集成 planned |
+| [03 任务调度平台](project-03-task-platform/README.md) | 执行、租约、重试与 fencing | JDK 21 分层切片（租约/fencing + 重试退避 + HTTP 管理端点）；MySQL/MQ 集成 planned |
+| [配置治理拓展](extension-config-platform/README.md) | P2 选做 | JDK 21 切片（乐观锁版本化 + 回滚 + 审计 + 客户端缓存 + HTTP 端点）；非主线验收 |
 
-项目 01 已有可运行的本地 HTTP 和 WAL 重放，真实 MySQL、Redis 或 MQ 集成仍未交付；其余项目仍是规则 Demo，不能作为重启恢复、跨进程正确性或真实部署证据。需求、架构、实施、测试、复盘、报告按目录维护；未实测报告不填数字。
+项目 01/02/03 与配置治理均已交付可运行的本地分层切片（HTTP 端点 + WAL 持久化替身），真实 MySQL、Redis 集群或 MQ 跨进程集成仍未交付；本地切片不能作为跨进程正确性或真实部署证据。需求、架构、实施、测试、复盘、报告按目录维护；未实测报告不填数字。
 
 ## 历史设计
 
