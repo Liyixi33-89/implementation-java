@@ -179,6 +179,15 @@
 
 `python -B scripts/run_examples.py`：108/108 通过；`validate_kb.py` 95 主题 / 0 planned / 108 示例；门禁反向 7/7、规则契约 8/8 通过。
 
+## 项目二秒杀预扣切片落地（2026-12-24）
+
+新增 `09-projects/project-02-high-concurrency-order/code/seckill/` 六个类：`SeckillModels`（含 `StockStore` 端口）、`InMemoryStockStore`（与 Lua 语义对齐的内存替身）、`RespStockStore`（JDK 原生 Socket 实现 RESP，`EVAL` 执行 §3.6 Lua）、`SeckillStore`（本地事务 + WAL 替身）、`SeckillService`（意图优先主链路、崩溃恢复扫描、二次确认对账）、`SeckillSliceTest`（切片验收）。全量注册到 `scripts/examples.json` 并按依赖顺序排列。
+
+- `python -B scripts/run_examples.py`：114/114 通过（`javac 21.0.12.1`）；默认走内存替身，离线可复现。
+- 真实 Redis 3.0.504 冒烟通过（`RespStockStore 127.0.0.1 6379`）：RESP 编解码 + 预扣/幂等/库存不足(-1)/epoch(-3)/未初始化(-2)/归还幂等。
+- 覆盖：正常/重复/冲突/售罄/活动关闭、`AFTER_INIT`/`AFTER_REDIS`/`AFTER_LOCK` 恢复、receipt 丢失→`RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 拒绝、30 并发不超卖、Outbox 租约。
+- 边界：DB 仍为 WAL 替身（未接真实 MySQL）；未引入 MQ、HTTP 端点、跨进程并发与冻结收敛重建。
+
 ## 面试专题与示例复验（2026-12-23）
 
 - 补齐 [面试题库](../../10-interview/README.md)的 8 个专题，共 40 题。题内区分原理、故障和动手断言，模拟结果不当成真实中间件证据。

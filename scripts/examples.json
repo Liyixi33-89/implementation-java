@@ -108,6 +108,12 @@
     {"path": "08-engineering/examples/AuthzJwtDemo.java", "main": "AuthzJwtDemo", "topic": "eng-auth-jwt"},
     {"path": "04-database/mysql/examples/ShardingDemo.java", "main": "ShardingDemo", "topic": "mysql-sharding"},
     {"path": "05-framework/examples/PoolLifecycleDemo.java", "main": "PoolLifecycleDemo", "topic": "boot-lifecycle-hikari"},
-    {"path": "08-engineering/examples/JsonLogDemo.java", "main": "JsonLogDemo", "topic": "eng-serialization-log"}
+    {"path": "08-engineering/examples/JsonLogDemo.java", "main": "JsonLogDemo", "topic": "eng-serialization-log"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillModels.java", "main": "seckill.SeckillModels", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/InMemoryStockStore.java", "main": "seckill.InMemoryStockStore", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/RespStockStore.java", "main": "seckill.RespStockStore", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillStore.java", "main": "seckill.SeckillStore", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillService.java", "main": "seckill.SeckillService", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillSliceTest.java", "main": "seckill.SeckillSliceTest", "project": "project-02-high-concurrency-order"}
   ]
 }

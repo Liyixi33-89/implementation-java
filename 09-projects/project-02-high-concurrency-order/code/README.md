@@ -4,23 +4,28 @@
 
 `java 09-projects/project-02-high-concurrency-order/code/ReservationDemo.java`
 
-## 本地预扣恢复切片（JDK 21，零第三方依赖）
-
-对应 [本地预扣与恢复切片](../02-architecture/local-reservation-recovery.md) 的双日志契约：
+## 秒杀预扣切片（JDK 21，零第三方依赖，对应 docs/03 §3.3/§3.6/§5.4）
 
 | 模块 | 文件 | 职责 |
 | --- | --- | --- |
-| 模型 | [ReservationModels.java](reservation/ReservationModels.java) | `RequestKind`/`Decision`/`Status`/`Outcome`、中断与日志完整性异常、`(userId, requestId)` 键与稳定预扣号 |
-| 双日志存储 | [DualLogStore.java](reservation/DualLogStore.java) | 两份 Append-Only 日志（META 头 + CRC32 校验 + FileChannel force）、重开重放、跨日志一致性校验、由成功回执推导可用库存 |
-| 协调者 | [ReservationCoordinator.java](reservation/ReservationCoordinator.java) | 正常/重复/冲突/缺货/UNKNOWN 冻结/中断恢复/补终态 五条时序，不做自动回补 |
-| 切片验收 | [LocalRecoverySliceTest.java](reservation/LocalRecoverySliceTest.java) | 逐点注入 `AFTER_INIT`/`AFTER_DISPATCHED`/`AFTER_RECEIPT`，验证截断/篡改/epoch 不符/缺失日志拒绝启动 |
+| 模型与端口 | [SeckillModels.java](seckill/SeckillModels.java) | 状态机枚举、返回语义 `ReserveCode`、`Reservation`/`Activity`/`Order`/`Flow`/`OutboxEvent`/`ReconcileEntry`、`StockStore` 端口、请求指纹 |
+| 内存库存替身 | [InMemoryStockStore.java](seckill/InMemoryStockStore.java) | 与 §3.6 Lua 逐条对齐的返回码（幂等 2 / 不足 -1 / 未初始化 -2 / epoch 不符 -3 / 归还 1 或 0），用于默认门禁 |
+| 真实 Redis 适配器 | [RespStockStore.java](seckill/RespStockStore.java) | JDK 原生 Socket 实现 RESP，`EVAL` 执行 §3.6 预扣/归还 Lua；默认跑离线编解码校验，连接真实 Redis 时验证 Lua |
+| 本地事务存储 | [SeckillStore.java](seckill/SeckillStore.java) | 活动/预扣/订单/库存流水/Outbox/对账记录，模拟 §3.5 唯一键约束，Append-Only WAL 重放 |
+| 预扣服务 | [SeckillService.java](seckill/SeckillService.java) | 意图优先主链路（INIT → Redis Lua → RESERVED → DB 锁定 → Outbox）、崩溃恢复扫描、二次确认对账、支付/取消 |
+| 切片验收 | [SeckillSliceTest.java](seckill/SeckillSliceTest.java) | 正常/重复/冲突/售罄/活动关闭、`AFTER_INIT`/`AFTER_REDIS`/`AFTER_LOCK` 恢复、receipt 丢失→RECONCILING、二次确认对账、旧 epoch 拒绝、30 并发不超卖、Outbox 租约 |
 
-运行方式：
+真实 Redis 冒烟（可选，不纳入默认门禁）：
 
 ```powershell
-python -B scripts/run_examples.py
+$d='.session_tmps\seckillbuild'; New-Item -ItemType Directory -Force $d | Out-Null
+javac --release 21 -encoding UTF-8 -d $d 09-projects/project-02-high-concurrency-order/code/seckill/*.java
+java -cp $d seckill.RespStockStore 127.0.0.1 6379
+Remove-Item -Recurse -Force $d
 ```
+
+统一门禁：`python -B scripts/run_examples.py`（默认走内存库存替身，离线可复现）。
 
 ## 当前边界
 
-本地切片只使用临时目录 + JDK `FileChannel`，通过显式注入点模拟中断；**不连接 Redis、MySQL、MQ，不做真实进程强杀、掉电持久性、多进程并发写同一对文件，也没有 HTTP 接口与对照压测**。完整协议（真实 Redis 原子脚本、可靠意图存储、支付/释放、Outbox 与幂等消费、冻结收敛重建、HTTP 与对照压测）仍待后续切片。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm；**未实现**：真实 MySQL（仍为 WAL 替身）、真实 MQ、跨进程并发写、冻结收敛后的全量重建、HTTP 端点与对照压测。
