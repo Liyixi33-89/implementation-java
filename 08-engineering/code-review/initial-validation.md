@@ -160,6 +160,14 @@
 - `validate_kb.py` 通过：91 主题（91 正文 / 0 planned）、323 Markdown、100 示例；门禁反向 7/7、规则契约 8/8 通过。
 - 项目二新增 `09-projects/project-02-high-concurrency-order/02-architecture/local-reservation-recovery.md`（双日志恢复契约）并更新 `04-testing/failure-test.md` 验收矩阵。
 
+## 项目二本地预扣恢复切片落地（2026-12-24）
+
+新增 `09-projects/project-02-high-concurrency-order/code/reservation/` 四个类（`ReservationModels`、`DualLogStore`、`ReservationCoordinator`、`LocalRecoverySliceTest`），实现双 Append-Only 日志（META + CRC32 + FileChannel force）、重开重放、跨日志一致性校验、由回执推导库存、UNKNOWN 冻结与补终态恢复，并登记到 `scripts/examples.json`。
+
+- `python -B scripts/run_examples.py`：104/104 通过（`javac 21.0.12.1`）。
+- 覆盖：正常/重放/冲突/缺货、`AFTER_INIT`/`AFTER_DISPATCHED`/`AFTER_RECEIPT` 中断恢复、末尾截断/校验和篡改/epoch 不符/缺失日志拒绝启动。
+- 边界：仅临时目录 + 显式注入点，不连接 Redis/MySQL/MQ，不做真实进程强杀、掉电与多进程并发。
+
 ## 面试专题与示例复验（2026-12-23）
 
 - 补齐 [面试题库](../../10-interview/README.md)的 8 个专题，共 40 题。题内区分原理、故障和动手断言，模拟结果不当成真实中间件证据。

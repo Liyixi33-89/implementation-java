@@ -99,6 +99,10 @@
     {"path": "09-projects/project-01-order-system/code/order/interfaces/OrderHttpServer.java", "main": "order.interfaces.OrderHttpServer", "project": "project-01-order-system"},
     {"path": "09-projects/project-01-order-system/code/order/app/OrderBenchmarkRunner.java", "main": "order.app.OrderBenchmarkRunner", "project": "project-01-order-system"},
     {"path": "09-projects/project-02-high-concurrency-order/code/ReservationDemo.java", "main": "ReservationDemo", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/reservation/ReservationModels.java", "main": "reservation.ReservationModels", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/reservation/DualLogStore.java", "main": "reservation.DualLogStore", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/reservation/ReservationCoordinator.java", "main": "reservation.ReservationCoordinator", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/reservation/LocalRecoverySliceTest.java", "main": "reservation.LocalRecoverySliceTest", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-03-task-platform/code/TaskLeaseDemo.java", "main": "TaskLeaseDemo", "project": "project-03-task-platform"},
     {"path": "09-projects/extension-config-platform/code/ConfigVersionDemo.java", "main": "ConfigVersionDemo", "project": "extension-config-platform"}
   ]
