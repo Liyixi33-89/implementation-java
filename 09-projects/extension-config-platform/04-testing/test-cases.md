@@ -1,5 +1,15 @@
 # 测试用例任务
 
-正常、非法参数、权限拒绝、相同键不同参数、重复请求、状态非法迁移、资源不足、失败回滚。
+当前已交付并通过的本地零依赖测试（由 `python -B scripts/run_examples.py` 统一编译执行）：
 
-当前最小 Demo 可用统一脚本运行；尚未完成真实数据库/HTTP 集成测试，不能称全链路通过。
+| 类别 | 覆盖场景 | 所在测试入口 |
+| --- | --- | --- |
+| 类型校验 | `INT`/`BOOL`/`JSON` 合法性校验；创建与发布时非法值均返回 400 且不改版本 | [ConfigModels.java](../code/cfg/ConfigModels.java) / [ConfigHttpServer.java](../code/cfg/ConfigHttpServer.java) |
+| 创建与重复 | 创建 201（v0）；重复创建同 key 返回 409 `CONFIG_EXISTS`；缺 key 返回 400 | [ConfigHttpServer.java](../code/cfg/ConfigHttpServer.java) |
+| 乐观锁发布 | `expectedVersion` 匹配时版本 +1；旧版本发布返回 409 `VERSION_CONFLICT`（含 expected/actual） | [ConfigStoreTest.java](../code/cfg/ConfigStoreTest.java) / [ConfigHttpServer.java](../code/cfg/ConfigHttpServer.java) |
+| 回滚 | 回滚以“发布新版本”落地（v0 → v3、v1 → v4），历史只增不删；目标版本不存在报错 | [ConfigStoreTest.java](../code/cfg/ConfigStoreTest.java) |
+| 审计 | `CREATE`/`PUBLISH`/`ROLLBACK` 均记录；校验失败与版本冲突不记审计；`GET /configs/{key}/audits` 可查 | [ConfigStoreTest.java](../code/cfg/ConfigStoreTest.java) |
+| 客户端缓存与订阅 | 版本未变刷新不触发回调；版本变更只回调一次；未知 key 抛 `ConfigNotFoundException` 且保留旧缓存 | [ConfigClient.java](../code/cfg/ConfigClient.java) |
+| 持久化重放 | WAL 重开后当前版本、当前值、历史版本一致 | [ConfigStoreTest.java](../code/cfg/ConfigStoreTest.java) |
+
+**尚未覆盖**：真实 MySQL 存储、注册中心/长连接推送订阅、客户端跨进程部署（planned）。
