@@ -54,6 +54,7 @@ public final class SeckillModels {
         public int sold;
         public long epoch;
         public boolean frozen;
+        public boolean rebuilding;
         public boolean active;
 
         public Activity(long activityId, int total, long epoch) {
@@ -165,6 +166,9 @@ public final class SeckillModels {
         check(a.dbInvariant() && a.available == 10, "初始库存不变量");
         a.available -= 3; a.locked += 3;
         check(a.dbInvariant(), "锁定后仍守恒");
-        System.out.println("PASS seckill.SeckillModels: fingerprint, reservationNo, db invariant");
+        check(!a.rebuilding && a.active, "新活动初始为 ACTIVE 非重建");
+        a.rebuilding = true;
+        check(a.rebuilding, "可置为重建中");
+        System.out.println("PASS seckill.SeckillModels: fingerprint, reservationNo, db invariant, rebuild flag");
     }
 }

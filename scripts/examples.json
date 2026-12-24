@@ -114,6 +114,9 @@
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/RespStockStore.java", "main": "seckill.RespStockStore", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillStore.java", "main": "seckill.SeckillStore", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillService.java", "main": "seckill.SeckillService", "project": "project-02-high-concurrency-order"},
-    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillSliceTest.java", "main": "seckill.SeckillSliceTest", "project": "project-02-high-concurrency-order"}
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillSliceTest.java", "main": "seckill.SeckillSliceTest", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillHttpServer.java", "main": "seckill.SeckillHttpServer", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillRebuildTest.java", "main": "seckill.SeckillRebuildTest", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillBenchmarkRunner.java", "main": "seckill.SeckillBenchmarkRunner", "project": "project-02-high-concurrency-order"}
   ]
 }

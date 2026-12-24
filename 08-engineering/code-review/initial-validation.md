@@ -188,6 +188,15 @@
 - 覆盖：正常/重复/冲突/售罄/活动关闭、`AFTER_INIT`/`AFTER_REDIS`/`AFTER_LOCK` 恢复、receipt 丢失→`RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 拒绝、30 并发不超卖、Outbox 租约。
 - 边界：DB 仍为 WAL 替身（未接真实 MySQL）；未引入 MQ、HTTP 端点、跨进程并发与冻结收敛重建。
 
+## 项目二秒杀切片续：HTTP 端点、冻结收敛重建与对照压测（2026-12-24）
+
+新增 `SeckillHttpServer`（JDK `HttpServer` + 有界线程池，`/seckill/reserve`、`/seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`，按 docs/03 §4.3 返回语义，含每用户限流 429）、`SeckillRebuildTest`（§10.5 八步：epoch fencing、REBUILDING 拒写、负可售停重建、在途未收敛不重建、失败用新 epoch 重试）、`SeckillBenchmarkRunner`（`--bench` 两组对照）。
+
+- `Activity` 增加 `rebuilding`；`SeckillStore` 增加 `beginRebuild`/`finishRebuild` 与 WAL 重放；`SeckillService` 增加重建窗口拒写与 `rebuildRedis`；`SeckillSliceTest`/重建测试/HTTP 测试全部通过。
+- `python -B scripts/run_examples.py`：117/117 通过。
+- 本地对照压测实测写入 `06-reports/benchmark-report.md`：充足库存 1000 → 151.2 created/s（P50 77.50ms / P95 99.50ms / P99 108.52ms）；高竞争库存 50 → 总请求 276.2 req/s 但有效成单 46.0/s（P50 36.85ms），两组对账 0 差异。
+- 边界：仍为内存 Redis 替身 + WAL 存储替身，未接真实 MySQL/MQ/Redis 集群。
+
 ## 面试专题与示例复验（2026-12-23）
 
 - 补齐 [面试题库](../../10-interview/README.md)的 8 个专题，共 40 题。题内区分原理、故障和动手断言，模拟结果不当成真实中间件证据。

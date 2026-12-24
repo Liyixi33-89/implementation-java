@@ -83,6 +83,27 @@ public final class SeckillStore {
         }
     }
 
+    /** 重建开始：置 REBUILDING（拒绝写入）并递增 epoch（旧 epoch 命令全部失效）。 */
+    public long beginRebuild(long activityId) {
+        synchronized (lock) {
+            Activity a = requireActivity(activityId);
+            a.rebuilding = true;
+            a.epoch++;
+            appendWal("REBUILD", String.valueOf(activityId), "BEGIN", String.valueOf(a.epoch));
+            return a.epoch;
+        }
+    }
+
+    /** 重建结束（新 epoch 生效）：恢复 ACTIVE。 */
+    public void finishRebuild(long activityId) {
+        synchronized (lock) {
+            Activity a = requireActivity(activityId);
+            a.rebuilding = false;
+            a.active = true;
+            appendWal("REBUILD", String.valueOf(activityId), "FINISH", String.valueOf(a.epoch));
+        }
+    }
+
     public int resetRedisAvailable(long activityId, int available) {
         synchronized (lock) {
             Activity a = requireActivity(activityId);
@@ -364,6 +385,12 @@ public final class SeckillStore {
                     case "EPOCH" -> {
                         Activity a = activities.get(Long.parseLong(p[1]));
                         long e = Long.parseLong(p[2]); a.epoch = e; seq = Math.max(seq, e);
+                    }
+                    case "REBUILD" -> {
+                        Activity a = activities.get(Long.parseLong(p[1]));
+                        a.epoch = Long.parseLong(p[3]);
+                        a.rebuilding = "BEGIN".equals(p[2]);
+                        if (!a.rebuilding) a.active = true;
                     }
                     case "REDIS_AVAILABLE" -> activities.get(Long.parseLong(p[1])).available = Integer.parseInt(p[2]);
                     case "RESV" -> {

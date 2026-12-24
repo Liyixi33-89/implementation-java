@@ -14,6 +14,9 @@
 | 本地事务存储 | [SeckillStore.java](seckill/SeckillStore.java) | 活动/预扣/订单/库存流水/Outbox/对账记录，模拟 §3.5 唯一键约束，Append-Only WAL 重放 |
 | 预扣服务 | [SeckillService.java](seckill/SeckillService.java) | 意图优先主链路（INIT → Redis Lua → RESERVED → DB 锁定 → Outbox）、崩溃恢复扫描、二次确认对账、支付/取消 |
 | 切片验收 | [SeckillSliceTest.java](seckill/SeckillSliceTest.java) | 正常/重复/冲突/售罄/活动关闭、`AFTER_INIT`/`AFTER_REDIS`/`AFTER_LOCK` 恢复、receipt 丢失→RECONCILING、二次确认对账、旧 epoch 拒绝、30 并发不超卖、Outbox 租约 |
+| HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
+| 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
+| 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
 
 真实 Redis 冒烟（可选，不纳入默认门禁）：
 
@@ -28,4 +31,4 @@ Remove-Item -Recurse -Force $d
 
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm；**未实现**：真实 MySQL（仍为 WAL 替身）、真实 MQ、跨进程并发写、冻结收敛后的全量重建、HTTP 端点与对照压测。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义）、冻结收敛重建（epoch/fencing）、本地对照压测；**未实现**：真实 MySQL（仍为 WAL 替身）、真实 MQ、跨进程并发写、真实 Redis/MySQL 集群压测。

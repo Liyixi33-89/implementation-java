@@ -43,6 +43,9 @@ public final class SeckillService {
         if (activity == null || !activity.active) {
             return new ReserveResult(ReserveCode.ACTIVITY_CLOSED, 200, null);
         }
+        if (activity.rebuilding) {
+            return new ReserveResult(ReserveCode.SYSTEM_BUSY, 503, null); // 重建窗口拒绝所有写入
+        }
         if (activity.frozen) {
             return new ReserveResult(ReserveCode.SYSTEM_BUSY, 503, null);
         }
@@ -231,6 +234,68 @@ public final class SeckillService {
         } catch (RuntimeException ignored) {
             // 失败留给下一轮或对账
         }
+    }
+
+    // ---- Redis 重建（docs/03 §10.5：epoch/fencing 八步） ----
+
+    public record RebuildResult(boolean success, String reason, long newEpoch, int redisAvailableBefore, int redisAvailableAfter) {}
+
+    /**
+     * 冻结收敛重建：
+     * ① 置 REBUILDING + epoch+1（旧 epoch 的 Lua/状态迁移/补偿全部被拒）
+     * ② 停止/隔离生产与消费（本切片以 rebuilding 时拒绝写入表达）
+     * ③ 等待旧 epoch 在途收敛（以"无 INIT/RESERVED 新代次在途"判断，不用 sleep）
+     * ④ 读取一致性快照（total / db_locked / db_sold / reserved）
+     * ⑤ redis_available = total - db_locked - db_sold - reserved；< 0 停止重建转人工
+     * ⑥ 以新 epoch 写入 Redis 库存 key + epoch key
+     * ⑦ 冻结边界内校验归属等式；不成立则不覆盖，告警人工
+     * ⑧ 恢复 ACTIVE
+     */
+    public RebuildResult rebuildRedis(long activityId, long nowMs) {
+        Activity activity = store.activity(activityId);
+        if (activity == null) throw new IllegalStateException("活动不存在: " + activityId);
+        long newEpoch = store.beginRebuild(activityId);
+        stock.setEpoch(epochKey(activityId), newEpoch);
+
+        // ③ 在途收敛：新代次下不应有 INIT/RESERVED 待收敛项；有则等待/失败
+        int inFlight = 0;
+        for (Reservation r : store.reservations()) {
+            if (r.activityId != activityId) continue;
+            if (r.status == ReservationStatus.INIT || r.status == ReservationStatus.RESERVED) inFlight++;
+        }
+        if (inFlight > 0) {
+            return new RebuildResult(false, "IN_FLIGHT_NOT_CONVERGED", newEpoch, -1, -1);
+        }
+
+        // ④ 一致性快照（冻结边界内读取）
+        int total = activity.total;
+        int dbLocked = activity.locked;
+        int dbSold = activity.sold;
+        int reserved = 0;
+        for (Reservation r : store.reservations()) {
+            if (r.activityId == activityId && r.status == ReservationStatus.RESERVED) reserved += r.quantity;
+        }
+        int before = stock.available(stockKey(activityId)) == null ? -1 : stock.available(stockKey(activityId)).intValue();
+
+        // ⑤ 计算可售；< 0 停止重建（绝不能设成 0）
+        int computed = total - dbLocked - dbSold - reserved;
+        if (computed < 0) {
+            return new RebuildResult(false, "NEGATIVE_AVAILABLE:" + computed, newEpoch, before, before);
+        }
+
+        // ⑥ 新 epoch 写入 Redis
+        stock.setAvailable(stockKey(activityId), computed);
+
+        // ⑦ 冻结边界内校验归属等式
+        Long afterObj = stock.available(stockKey(activityId));
+        int after = afterObj == null ? -1 : afterObj.intValue();
+        if (total != after + reserved + dbLocked + dbSold) {
+            return new RebuildResult(false, "EQUATION_MISMATCH", newEpoch, before, after);
+        }
+
+        // ⑧ 恢复 ACTIVE（新 epoch 生效）
+        store.finishRebuild(activityId);
+        return new RebuildResult(true, "OK", newEpoch, before, after);
     }
 
     // ---- 对账（§5.4 六步 + 二次确认） ----
