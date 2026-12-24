@@ -11,4 +11,6 @@
 | 状态迁移 | `WAIT_PAY -> PAID` 后拒绝取消（409）；`WAIT_PAY -> CANCELLED` 后释放预扣库存并拒绝再次取消 | [OrderLifecycleDemo.java](../code/OrderLifecycleDemo.java) / [WalOrderStore.java](../code/order/infrastructure/WalOrderStore.java) |
 | 对账核查 | 订单 ↔ Reservation 归属 ↔ 库存流水 ↔ Outbox 逐笔核对 0 差异 | [WalOrderStore.java](../code/order/infrastructure/WalOrderStore.java) |
 
-**尚未覆盖**：真实 MySQL 8.0 InnoDB 行锁等待与唯一约束竞争集成测试（后续接入 `mysql-connector-j` + Docker MySQL 后补齐）。
+**已覆盖（真实 MySQL 8.0.45，`MysqlOrderStore` 自测）**：单事务提交订单/库存/Reservation/流水/Outbox/审计、崩溃后回填幂等、同键异参 409 语义、支付后不可取消（条件更新）、Outbox 领取/确认/消费幂等、**10 并发抢 8 件恰好 8 成功 2 失败**、对账 0 差异、库存守恒。
+
+**尚未覆盖**：`FOR UPDATE SKIP LOCKED` 版 Outbox 领取、死锁/锁等待专项压测、多实例共享 MySQL 并发、Redis 集成。

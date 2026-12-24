@@ -17,6 +17,7 @@
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
+| 真实 RocketMQ 集成 | [SeckillMqDemo.java](seckill/SeckillMqDemo.java) | Outbox claim → 真实 RocketMQ 发送 → 新订阅消费 → 幂等确认；每次使用唯一 topic 避免历史消息干扰；NameServer 不可达时输出 SKIP + 离线模型校验 |
 
 真实 Redis 冒烟（可选，不纳入默认门禁）：
 
@@ -29,6 +30,23 @@ Remove-Item -Recurse -Force $d
 
 统一门禁：`python -B scripts/run_examples.py`（默认走内存库存替身，离线可复现）。
 
+## 真实 RocketMQ 集成
+
+前置：本机 RocketMQ 5.3.1 NameServer(`9876`) + Broker(`10911`) 已启动（可用本地 m2 的 `rocketmq-broker`/`rocketmq-namesrv` jar 起进程）。示例每次使用唯一 topic，先发送（触发自动建 topic）再订阅消费。
+
+依赖：`rocketmq-client 5.3.1` 及本地 m2 中的客户端依赖 jar（`scripts/examples.json` 的 `jars` 字段登记）；NameServer 不可达时输出 `SKIP` + 离线模型校验，不伪造 MQ 结果。
+
+```powershell
+# 需先启动 NameServer(9876) 与 Broker(10911)
+$d='.session_tmps\mqbuild'; New-Item -ItemType Directory -Force $d | Out-Null
+# classpath 见 scripts/examples.json 中 SeckillMqDemo 的 jars 字段
+javac --release 21 -encoding UTF-8 -cp <jars> -d $d 09-projects/project-02-high-concurrency-order/code/seckill/*.java
+java -cp "$d;<jars>" seckill.SeckillMqDemo
+Remove-Item -Recurse -Force $d
+```
+
+实测：在本地 RocketMQ 5.3.1（NameServer 9876 / Broker 10911）上 `SEND_OK`、消费 1 条、重复确认返回 false（幂等）。
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义）、冻结收敛重建（epoch/fencing）、本地对照压测；**未实现**：真实 MySQL（仍为 WAL 替身）、真实 MQ、跨进程并发写、真实 Redis/MySQL 集群压测。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**；**未实现**：真实 MySQL（仍为 WAL 替身）、跨进程并发写、真实 Redis/MySQL 集群压测。

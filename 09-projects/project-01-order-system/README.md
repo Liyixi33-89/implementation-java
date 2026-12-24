@@ -1,6 +1,6 @@
 # 用户与订单管理系统
 
-目标：阶段一基础切片，阶段三业务可靠性。当前进度：**JDK 21 零第三方依赖分层可运行工程已落地**（Domain / WAL 持久化与重放 / Application / JDK `HttpServer` 端点 / 本地基准压测）；真实 Spring Boot / MySQL / Redis / RocketMQ 跨进程部署仍为 planned。
+目标：阶段一基础切片，阶段三业务可靠性。当前进度：**JDK 21 分层可运行工程已落地**（Domain / WAL 持久化与重放 / Application / JDK `HttpServer` 端点 / 本地基准压测 / **MySQL 8.0 InnoDB 适配器**）；真实 Spring Boot / Redis / RocketMQ 跨进程部署仍为 planned。
 
 业务范围：用户自己的订单、商品/SKU、`available/locked/sold` 与 `reservation` 归属生命周期、支付取消竞争、事务性幂等指纹与恢复核查、本地事务 Outbox 与强审计、逐笔对账。
 

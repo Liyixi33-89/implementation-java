@@ -211,6 +211,14 @@
 - Windows 11、JDK 21.0.12.1、Python 3.11.9。`python -B scripts/run_examples.py` 退出 0，日志为 `PASS examples: 99 compiled and executed; no learner progress changed.`；`test_validate_kb.py` 7/7、`test_rule_contracts.py` 8/8 通过。
 - 未重跑完整压测，未引入第三方依赖或验证真实 MySQL、Redis、RocketMQ。个人学习状态未改变；新增主题以 `not-started / L0` 登记。
 
+## 真实 MySQL 8.0 与 RocketMQ 5.3.1 接入（2026-12-24）
+
+用户确认引入第三方依赖后落地（均取自本地 m2 仓库，不联网下载）：
+- `project-01` → [MysqlOrderStore](../../09-projects/project-01-order-system/code/order/infrastructure/MysqlOrderStore.java) + [schema.sql](../../09-projects/project-01-order-system/code/order/infrastructure/schema.sql)：`OrderStorePort` 的 InnoDB 实现（9 张表、CHECK 守恒约束、业务唯一键、单事务提交、条件更新、Outbox 幂等消费）。**本机 MySQL 8.0.45 实测通过**：崩溃回填回放、同键异参冲突、支付后不可取消、10 并发抢 8 件恰好 8 成功 2 失败、对账 0 差异、`locked=8/sold=2/available=0` 守恒。
+- `project-02` → [SeckillMqDemo](../../09-projects/project-02-high-concurrency-order/code/seckill/SeckillMqDemo.java)：Outbox claim → 真实 RocketMQ 发送 → 新订阅消费 → 幂等确认。**本机 RocketMQ 5.3.1 实测通过**：`SEND_OK`、消费 1 条、重复确认返回 false。本地 NameServer(9876)/Broker(10911) 由 m2 的 `rocketmq-namesrv`/`rocketmq-broker` jar 临时起进程（用后已停止）。
+- `scripts/run_examples.py` 升级：支持 `examples.json` 的 `jars` 字段（本地 m2 相对路径）加入 classpath；jar 缺失或服务不可达时输出 `SKIP` 并保留离线 PASS，不伪造结果。`scripts/examples.json` 129 条。
+- 门禁：`validate_kb.py` 95 主题 / 0 planned / 129 示例；`run_examples.py` 129/129 通过（MQ 服务停止时 `SeckillMqDemo` 走 SKIP 降级，MySQL 可达时真实通过）。
+
 ## 不证明什么
 
-上述项目一交付证明单机进程内 HTTP 协议、分层架构、WAL 重放恢复、线程并发竞争与本地压测特征成立；**仍未运行真实 MySQL 8.0 InnoDB / Redis / RocketMQ、跨进程分布式并发或分布式系统（project-02 / project-03）**。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/并发正确性；项目二在真实 RocketMQ 5.3.1 上具备 Outbox 投递与消费幂等语义；项目一/二/三与配置治理均有本地分层切片。**仍未验证**：多实例共享 MySQL 的并发压测、`FOR UPDATE SKIP LOCKED` 领取、死锁/锁等待专项、Redis/MySQL 集群压测、跨进程部署。个人进度全 not-started/L0，仍需独立练习与原理验收。
