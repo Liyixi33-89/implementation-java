@@ -1470,6 +1470,73 @@
       "practice": "按正文约束实现练习；正文尚未交付时先不启动",
       "acceptance": "完成原理追问、独立实现与边界测试，记录真实证据",
       "content_status": "reviewed"
+    },
+    {
+      "id": "eng-auth-jwt",
+      "directory": "05-framework/security",
+      "path": "05-framework/security/eng-auth-jwt.md",
+      "title": "JWT、RBAC 与 Web 攻击防护",
+      "hours": 4,
+      "prerequisites": [
+        "eng-security",
+        "eng-http"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "实现 JWT 验签/吊销与 RBAC 资源归属判定，并复述 CORS/CSRF/XSS/SQL 注入防线",
+      "acceptance": "独立完成 JWT 过期/篡改/吊销与 RBAC 权限归属测试",
+      "content_status": "reviewed"
+    },
+    {
+      "id": "mysql-sharding",
+      "directory": "04-database/mysql/sharding",
+      "path": "04-database/mysql/sharding/mysql-sharding.md",
+      "title": "分库分表与在线 DDL",
+      "hours": 4,
+      "prerequisites": [
+        "mysql-index",
+        "mysql-replication"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "实现分片路由、跨分片 Top-K 归并与影子表双写切流状态机",
+      "acceptance": "独立完成分片路由、广播查询、全局归并与在线改表流程",
+      "content_status": "reviewed"
+    },
+    {
+      "id": "boot-lifecycle-hikari",
+      "directory": "05-framework/spring-boot",
+      "path": "05-framework/spring-boot/boot-lifecycle-hikari.md",
+      "title": "连接池调优与优雅停机",
+      "hours": 4,
+      "prerequisites": [
+        "boot-config",
+        "eng-http"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "模拟连接池耗尽/泄漏与优雅停机状态机，写出 Hikari 与停机配置",
+      "acceptance": "能区分借用超时与连接超时，并写出停机顺序与 Hikari 参数",
+      "content_status": "reviewed"
+    },
+    {
+      "id": "eng-serialization-log",
+      "directory": "08-engineering/serialization",
+      "path": "08-engineering/serialization/eng-serialization-log.md",
+      "title": "JSON 序列化与日志体系",
+      "hours": 4,
+      "prerequisites": [
+        "eng-http"
+      ],
+      "target": "L3",
+      "phase": 3,
+      "priority": "high",
+      "practice": "修复雪花 ID 精度、时间格式与日志脱敏，说明异步日志取舍",
+      "acceptance": "能识别并修复序列化精度/时区/脱敏/白名单问题",
+      "content_status": "reviewed"
     }
   ]
 }

@@ -11,6 +11,10 @@
 | 线程池 | [concurrency-thread-pool](../03-concurrency/thread-pool/concurrency-thread-pool.md) | 不把锁/AQS 正文塞进本篇 |
 | 虚拟线程 | [concurrency-virtual-threads](../03-concurrency/virtual-threads/concurrency-virtual-threads.md) | 任务调度和下游资源上限分开；注意 JDK 21 pinning |
 | TCP 连接与复用 | [eng-network-tcp](../08-engineering/network/eng-network-tcp.md) | 建连、半关闭和 TIME_WAIT；与 HTTP 持久连接、TLS 握手区分 |
+| JWT 与 RBAC | [eng-auth-jwt](../05-framework/security/eng-auth-jwt.md) | 无状态失效靠短 TTL + 吊销；权限、资源归属与 CORS/CSRF/XSS 防线 |
+| 连接池与停机 | [boot-lifecycle-hikari](../05-framework/spring-boot/boot-lifecycle-hikari.md) | 区分池耗尽等待与连接超时；停机顺序：摘流 → 在途结束 → 关池 |
+| 序列化与日志 | [eng-serialization-log](../08-engineering/serialization/eng-serialization-log.md) | 雪花 ID 转字符串、ISO 时间、日志边界脱敏与异步丢日志取舍 |
+| 分库分表 | [mysql-sharding](../04-database/mysql/sharding/mysql-sharding.md) | 分片键选型、广播查询与全局 Top-K 归并、在线改表双写切流 |
 | MVCC | [mysql-mvcc](../04-database/mysql/isolation/mysql-mvcc.md) | 快照读可见性，不等于当前读/业务约束 |
 | Redis 数据结构 | [redis-structures](../04-database/redis/data-structures/redis-structures.md) | 数据编码与分布式锁分开 |
 | Redis 分布式锁 | [dist-lock](../07-distributed-system/distributed-lock/dist-lock.md) | 租约会失效，必要时配 fencing token |

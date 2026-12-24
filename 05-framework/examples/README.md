@@ -14,5 +14,6 @@
 | [ValidationDemo](ValidationDemo.java) | spring-validation | 必填/范围/正则、嵌套、分组、业务规则 |
 | [MybatisDemo](MybatisDemo.java) | mybatis-execution | Mapper 代理、一级缓存、批量、N+1 |
 | [BootConfigDemo](BootConfigDemo.java) | boot-config | 条件装配、缺失 Bean、import selector、Profile、Starter |
+| [PoolLifecycleDemo](PoolLifecycleDemo.java) | boot-lifecycle-hikari | 借用/归还、池耗尽等待超时、连接泄漏、优雅停机摘流 |
 
 以上为最小语义模拟，**未引入 Spring 依赖**；真实 Spring Boot 工程需按 `spring-intro` 的容器方式装配。

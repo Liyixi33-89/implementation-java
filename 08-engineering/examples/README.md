@@ -20,6 +20,8 @@
 | [CleanCodeDemo](CleanCodeDemo.java) | eng-clean | 命名、守卫子句、异常边界、枚举、短函数、防御性拷贝 |
 | [PatternsDemo](PatternsDemo.java) | eng-patterns | 策略、工厂、状态机合法/非法迁移、事件总线 |
 | [DddDemo](DddDemo.java) | eng-ddd | 值对象、聚合不变量、状态迁移、用例编排、领域事件 |
+| [AuthzJwtDemo](AuthzJwtDemo.java) | eng-auth-jwt | JWT 验签/过期/篡改/吊销、RBAC 权限与资源归属、会话 vs JWT |
+| [JsonLogDemo](JsonLogDemo.java) | eng-serialization-log | 长整型转字符串、ISO 时间、脱敏、异步日志丢弃、反序列化白名单 |
 
 需要 JDK 21。单个运行 `java 08-engineering/examples/HttpDemo.java`，全部运行 `python -B scripts/run_examples.py`。
 

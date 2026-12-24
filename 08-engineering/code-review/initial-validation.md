@@ -168,6 +168,17 @@
 - 覆盖：正常/重放/冲突/缺货、`AFTER_INIT`/`AFTER_DISPATCHED`/`AFTER_RECEIPT` 中断恢复、末尾截断/校验和篡改/epoch 不符/缺失日志拒绝启动。
 - 边界：仅临时目录 + 显式注入点，不连接 Redis/MySQL/MQ，不做真实进程强杀、掉电与多进程并发。
 
+## 工程盲区补齐：JWT/RBAC、分库分表、连接池与停机、序列化与日志（2026-12-24）
+
+新增 4 个专题（均十二节 + JDK 21 示例，登记 `examples.json`）：
+
+- `eng-auth-jwt`（`05-framework/security/`）+ `AuthzJwtDemo`：HS256 签发/验签、过期、篡改、`jti` 吊销、RBAC 权限与资源归属、CORS/CSRF/XSS/SQL 注入防线。
+- `mysql-sharding`（`04-database/mysql/sharding/`）+ `ShardingDemo`：取模分片路由、广播查询、跨分片 Top-K 归并、在线改表双写切流。
+- `boot-lifecycle-hikari`（`05-framework/spring-boot/`）+ `PoolLifecycleDemo`：池耗尽等待超时、连接泄漏、优雅停机摘流状态机。
+- `eng-serialization-log`（`08-engineering/serialization/`）+ `JsonLogDemo`：雪花 ID 转字符串、ISO-8601 时间、脱敏、异步日志丢弃、反序列化白名单。
+
+`python -B scripts/run_examples.py`：108/108 通过；`validate_kb.py` 95 主题 / 0 planned / 108 示例；门禁反向 7/7、规则契约 8/8 通过。
+
 ## 面试专题与示例复验（2026-12-23）
 
 - 补齐 [面试题库](../../10-interview/README.md)的 8 个专题，共 40 题。题内区分原理、故障和动手断言，模拟结果不当成真实中间件证据。
