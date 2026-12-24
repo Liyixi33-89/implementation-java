@@ -30,6 +30,7 @@
 | `eng-maven` | [Maven 生命周期与依赖](maven/eng-maven.md) | reviewed | L3 |
 | `eng-linux` | [Linux 日志与进程诊断](linux/eng-linux.md) | reviewed | L3 |
 | `eng-http` | [HTTP 与 REST API](network/eng-http.md) | reviewed | L3 |
+| `eng-network-tcp` | [TCP、HTTPS 与连接生命周期](network/eng-network-tcp.md) | reviewed | L3 |
 | `eng-junit` | [测试用例与 JUnit 思维](unit-testing/eng-junit.md) | reviewed | L3 |
 | `eng-api` | [接口契约与输入校验](network/eng-api.md) | reviewed | L3 |
 | `eng-debug` | [调试与问题复盘](code-review/eng-debug.md) | reviewed | L3 |

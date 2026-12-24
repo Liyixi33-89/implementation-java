@@ -41,6 +41,7 @@ L0 未评估；L1 概念；L2 原理；L3 独立编码；L4 故障分析。完�
 | boot-intro | not-started | L0 | - | - |
 | eng-security | not-started | L0 | - | - |
 | eng-debug | not-started | L0 | - | - |
+| eng-network-tcp | not-started | L0 | - | - |
 | jvm-memory | not-started | L0 | - | - |
 | jvm-loading | not-started | L0 | - | - |
 | jvm-gc | not-started | L0 | - | - |

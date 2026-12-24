@@ -152,6 +152,14 @@
 - 更新 `00-overview/glossary.md`（9 处由目录索引改为指向各自正式 `.md` 正文）及清理 `java-equality`、`java-list`、`concurrency-jmm`、`08-engineering/unit-testing/README.md`、`04-database/mysql/examples/README.md` 中的过时 `planned` 链接。
 - 扩写最早一批偏薄的 8 篇核心基础正文（`java-types`、`java-control`、`java-strings`、`java-oop`、`java-equality`、`java-records`、`java-list`、`java-map`）的底层原理、边界陷阱与面试问答。
 
+## 盲区补齐：TCP 主题与项目二恢复契约（2026-12-24）
+
+- 新增 2 个主题：`concurrency-virtual-threads`（提交 `bdcbf71`）与 `eng-network-tcp`（草稿定稿为 `reviewed` + `verified`，配 `TcpLifecycleDemo` 回环分帧/读超时/半关闭示例）。
+- 补充 `00-overview/glossary.md` 虚拟线程与 TCP 条目。
+- `python -B scripts/run_examples.py`：100/100 通过（`javac 21.0.12.1`）。
+- `validate_kb.py` 通过：91 主题（91 正文 / 0 planned）、323 Markdown、100 示例；门禁反向 7/7、规则契约 8/8 通过。
+- 项目二新增 `09-projects/project-02-high-concurrency-order/02-architecture/local-reservation-recovery.md`（双日志恢复契约）并更新 `04-testing/failure-test.md` 验收矩阵。
+
 ## 面试专题与示例复验（2026-12-23）
 
 - 补齐 [面试题库](../../10-interview/README.md)的 8 个专题，共 40 题。题内区分原理、故障和动手断言，模拟结果不当成真实中间件证据。

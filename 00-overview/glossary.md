@@ -10,6 +10,7 @@
 | JMM | [concurrency-jmm](../03-concurrency/volatile/concurrency-jmm.md) | 可见性/有序性/原子性，与 JVM 内存区分开 |
 | 线程池 | [concurrency-thread-pool](../03-concurrency/thread-pool/concurrency-thread-pool.md) | 不把锁/AQS 正文塞进本篇 |
 | 虚拟线程 | [concurrency-virtual-threads](../03-concurrency/virtual-threads/concurrency-virtual-threads.md) | 任务调度和下游资源上限分开；注意 JDK 21 pinning |
+| TCP 连接与复用 | [eng-network-tcp](../08-engineering/network/eng-network-tcp.md) | 建连、半关闭和 TIME_WAIT；与 HTTP 持久连接、TLS 握手区分 |
 | MVCC | [mysql-mvcc](../04-database/mysql/isolation/mysql-mvcc.md) | 快照读可见性，不等于当前读/业务约束 |
 | Redis 数据结构 | [redis-structures](../04-database/redis/data-structures/redis-structures.md) | 数据编码与分布式锁分开 |
 | Redis 分布式锁 | [dist-lock](../07-distributed-system/distributed-lock/dist-lock.md) | 租约会失效，必要时配 fencing token |

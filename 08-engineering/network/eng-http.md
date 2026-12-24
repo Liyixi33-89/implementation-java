@@ -47,6 +47,8 @@ java 08-engineering/examples/HttpDemo.java
 
 期望 `PASS HttpDemo`。示例只监听回环地址、随机端口，并在结束前 `server.stop(0)`。
 
+需要定位建连、TLS 握手、连接复用或读超时问题时，见 [TCP、HTTPS 与连接生命周期](eng-network-tcp.md)；HTTP 响应语义不能替代连接层诊断。
+
 ## 7. 实战练习
 
 设计订单 API 文档并实现（或写契约）：

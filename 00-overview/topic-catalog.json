@@ -544,6 +544,23 @@
       "content_status": "reviewed"
     },
     {
+      "id": "eng-network-tcp",
+      "directory": "08-engineering/network",
+      "path": "08-engineering/network/eng-network-tcp.md",
+      "title": "TCP、HTTPS 与连接生命周期",
+      "hours": 3,
+      "prerequisites": [
+        "java-io",
+        "eng-http"
+      ],
+      "target": "L3",
+      "phase": 2,
+      "priority": "high",
+      "practice": "用回环 Socket 验证字节流分帧、读超时与半关闭，并区分连接池复用和 TCP 保活",
+      "acceptance": "解释建连、关闭、TIME_WAIT 与 TLS 分层；独立验证半关闭、连接复用与超时边界",
+      "content_status": "reviewed"
+    },
+    {
       "id": "jvm-memory",
       "directory": "02-jvm/runtime-data-area",
       "path": "02-jvm/runtime-data-area/jvm-memory.md",

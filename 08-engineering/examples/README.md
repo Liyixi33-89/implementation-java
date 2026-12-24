@@ -5,6 +5,7 @@
 | 示例 | 主题 | 覆盖点 |
 | --- | --- | --- |
 | [HttpDemo](HttpDemo.java) | eng-http | 401/403/404/400、幂等 POST/PUT/DELETE、分页边界 |
+| [TcpLifecycleDemo](TcpLifecycleDemo.java) | eng-network-tcp | 回环 Socket 分帧、读超时后继续使用、半关闭与 EOF |
 | [ApiDemo](ApiDemo.java) | eng-api | 服务端金额、校验错误码、请求指纹、回放与 409 冲突 |
 | [JUnitDemo](JUnitDemo.java) | eng-junit | 参数化表、边界、异常、失败隔离 |
 | [DebugDemo](DebugDemo.java) | eng-debug | 复现、修复前后断言、边界回归、证据 |

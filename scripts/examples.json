@@ -24,6 +24,7 @@
     {"path": "01-java-core/examples/ProxyDemo.java", "main": "ProxyDemo", "topic": "java-proxy"},
     {"path": "01-java-core/examples/SpiDemo.java", "main": "SpiDemo", "topic": "java-spi"},
     {"path": "08-engineering/examples/HttpDemo.java", "main": "HttpDemo", "topic": "eng-http"},
+    {"path": "08-engineering/examples/TcpLifecycleDemo.java", "main": "TcpLifecycleDemo", "topic": "eng-network-tcp"},
     {"path": "08-engineering/examples/ApiDemo.java", "main": "ApiDemo", "topic": "eng-api"},
     {"path": "08-engineering/examples/JUnitDemo.java", "main": "JUnitDemo", "topic": "eng-junit"},
     {"path": "08-engineering/examples/DebugDemo.java", "main": "DebugDemo", "topic": "eng-debug"},
