@@ -13,4 +13,8 @@
 
 **已覆盖（真实 MySQL 8.0.45，`MysqlOrderStore` 自测）**：单事务提交订单/库存/Reservation/流水/Outbox/审计、崩溃后回填幂等、同键异参 409 语义、支付后不可取消（条件更新）、Outbox 领取/确认/消费幂等、**10 并发抢 8 件恰好 8 成功 2 失败**、对账 0 差异、库存守恒。
 
-**尚未覆盖**：`FOR UPDATE SKIP LOCKED` 版 Outbox 领取、死锁/锁等待专项压测、多实例共享 MySQL 并发、Redis 集成。
+**已覆盖（真实 MySQL 并发专项，`MysqlOrderStoreConcurrencyTest`）**：4 连接 `FOR UPDATE SKIP LOCKED` 并发领取 30 条无重复、30 连接抢 10 件恰好 10 成功 20 库存不足、行锁等待触发 **1205**（约 1s）、并发支付/取消 1 赢家 1 STATE_CONFLICT、取消后库存守恒与对账 0 差异、死锁(1213)/锁等待(1205) 重试 3 次退避。
+
+**已覆盖（跨进程，`MultiProcessNode`）**：3 个独立 JVM 共享同一 MySQL，跨进程并发同一幂等键只有 1 个创建、收敛后全部节点重放同一订单号、共享库库存守恒。
+
+**尚未覆盖**：Redis 集成（项目一）、MySQL 集群（主从/Cluster）压测、多实例服务发现与健康检查。

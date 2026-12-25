@@ -47,6 +47,34 @@ Remove-Item -Recurse -Force $d
 
 实测：在本地 RocketMQ 5.3.1（NameServer 9876 / Broker 10911）上 `SEND_OK`、消费 1 条、重复确认返回 false（幂等）。
 
+## 真实 Redis 栈压测（`SeckillRealStackBenchmark`）
+
+库存走真实 Redis（`RespStockStore` 的 RESP + Lua，本机 6379），持久化仍为 `SeckillStore` 本地事务替身（**未接真实 MySQL**）。Redis 不可达时输出 `SKIP` + 离线校验。
+
+```powershell
+$d='.session_tmps\redisbuild'; New-Item -ItemType Directory -Force $d | Out-Null
+javac --release 21 -encoding UTF-8 -d $d `
+  09-projects/project-02-high-concurrency-order/code/seckill/SeckillModels.java `
+  09-projects/project-02-high-concurrency-order/code/seckill/InMemoryStockStore.java `
+  09-projects/project-02-high-concurrency-order/code/seckill/RespStockStore.java `
+  09-projects/project-02-high-concurrency-order/code/seckill/SeckillStore.java `
+  09-projects/project-02-high-concurrency-order/code/seckill/SeckillService.java `
+  09-projects/project-02-high-concurrency-order/code/seckill/SeckillHttpServer.java `
+  09-projects/project-02-high-concurrency-order/code/seckill/SeckillRealStackBenchmark.java
+java -cp $d seckill.SeckillRealStackBenchmark           # 探活
+java -cp $d seckill.SeckillRealStackBenchmark --bench   # 两组对照实测
+Remove-Item -Recurse -Force $d
+```
+
+实测（Windows 11 / 16 CPU / JDK 21.0.12.1 / 本机 Redis 3.0.504，8 并发 100 请求）：
+
+| 场景 | 库存 | QUEUING | SOLD_OUT | 耗时 | 总请求速率 | 有效成单速率 | P50 | P95 | P99 | 对账 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `real-enough-stock` | 500 | 100 | 0 | 47ms | 2127.7/s | 2127.7/s | 2.85ms | 10.68ms | 11.65ms | PASS |
+| `real-hot-contention` | 20 | 20 | 80 | 35ms | 2857.1/s | 571.4/s | 2.43ms | 4.88ms | 5.94ms | PASS |
+
+说明：这是真实 Redis Lua 网络往返下的实测，不是 MySQL/集群压测；DB 持久化仍是本地替身，不宣称生产 QPS。
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**；**未实现**：真实 MySQL（仍为 WAL 替身）、跨进程并发写、真实 Redis/MySQL 集群压测。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**；**未实现**：真实 MySQL（仍为 WAL 替身）、跨进程并发写、MySQL 集群压测。

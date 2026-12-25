@@ -29,7 +29,7 @@ import java.util.UUID;
  *   jdbc:mysql://127.0.0.1:3306/order_kb?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
  *   user=root password=123456（可用 -Dkb.db.url= / -Dkb.db.user= / -Dkb.db.password= 覆盖）
  */
-public class MysqlOrderStore implements OrderStorePort {
+public class MysqlOrderStore implements OrderStorePort, AutoCloseable {
     private static final String DEFAULT_URL =
             "jdbc:mysql://127.0.0.1:3306/order_kb?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8";
 
@@ -38,6 +38,11 @@ public class MysqlOrderStore implements OrderStorePort {
 
     public MysqlOrderStore() throws SQLException {
         this(dbUrl(), dbUser(), dbPassword(), false);
+    }
+
+    /** 跨进程/多节点场景使用：连接共享 MySQL 但不清理数据。 */
+    public static MysqlOrderStore openShared() throws SQLException {
+        return new MysqlOrderStore(dbUrl(), dbUser(), dbPassword(), true);
     }
 
     private static String dbUrl() {
@@ -116,6 +121,7 @@ public class MysqlOrderStore implements OrderStorePort {
 
     public Connection connection() { return conn; }
 
+    @Override
     public void close() throws SQLException { conn.close(); }
 
     @Override
@@ -163,22 +169,32 @@ public class MysqlOrderStore implements OrderStorePort {
         String key = userId + "|" + requestId;
         long leaseUntil = nowMs + leaseMs;
         try {
-            IdempotencyRecord existing = findIdem(key);
-            if (existing == null) {
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO idempotency(idempotency_key, user_id, request_id, fingerprint, state, order_no, claim_token, lease_until_ms) VALUES (?,?,?,?,'CLAIMED',NULL,?,?)")) {
-                    ps.setString(1, key);
-                    ps.setString(2, userId);
-                    ps.setString(3, requestId);
-                    ps.setString(4, fingerprint);
-                    ps.setString(5, claimToken);
-                    ps.setLong(6, leaseUntil);
-                    ps.executeUpdate();
-                }
+            // 并发安全：INSERT IGNORE 作为原子抢占，只有真正插入成功的那一方拿到 ACQUIRED，
+            // 其余并发方（含跨进程）回读既有记录并按指纹/状态判定 REPLAY/CONFLICT/IN_PROGRESS。
+            // 不能先 SELECT 再 INSERT：两进程同时 SELECT 到空后都 INSERT 会撞主键。
+            int inserted;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT IGNORE INTO idempotency(idempotency_key, user_id, request_id, fingerprint, state, order_no, claim_token, lease_until_ms) VALUES (?,?,?,?,'CLAIMED',NULL,?,?)")) {
+                ps.setString(1, key);
+                ps.setString(2, userId);
+                ps.setString(3, requestId);
+                ps.setString(4, fingerprint);
+                ps.setString(5, claimToken);
+                ps.setLong(6, leaseUntil);
+                inserted = ps.executeUpdate();
+            }
+            if (inserted == 1) {
                 conn.commit();
                 IdempotencyRecord created = new IdempotencyRecord(key, userId, requestId, fingerprint,
                         IdempotencyState.CLAIMED, null, claimToken, leaseUntil);
                 return new ClaimDecision(ClaimOutcome.ACQUIRED, created, null);
+            }
+            // 已存在（含并发插入失败）：回读并判定
+            conn.commit(); // 结束 INSERT IGNORE 的当前读视图
+            IdempotencyRecord existing = findIdem(key);
+            if (existing == null) {
+                // 极端竞态（刚被删除）：按 IN_PROGRESS 返回让调用方重试
+                return new ClaimDecision(ClaimOutcome.IN_PROGRESS, null, null);
             }
             if (!existing.fingerprint().equals(fingerprint)) {
                 conn.commit();
@@ -223,9 +239,54 @@ public class MysqlOrderStore implements OrderStorePort {
         }
     }
 
+    /** MySQL 死锁(1213) / 锁等待超时(1205) 可重试；最多重试 3 次，退避 20/40/80ms。 */
+    private static final int MAX_DEADLOCK_RETRIES = 3;
+
+    @FunctionalInterface
+    private interface TxWork<T> {
+        T run() throws SQLException;
+    }
+
+    private static boolean isRetryable(SQLException e) {
+        int code = e.getErrorCode();
+        return code == 1213 || code == 1205;
+    }
+
+    private <T> T withDeadlockRetry(String op, TxWork<T> work) {
+        int attempt = 0;
+        while (true) {
+            attempt++;
+            try {
+                return work.run();
+            } catch (SQLException e) {
+                rollbackQuietly();
+                if (isRetryable(e) && attempt <= MAX_DEADLOCK_RETRIES) {
+                    sleepBackoff(attempt);
+                    continue;
+                }
+                throw new IllegalStateException(op + " 失败: " + e.getMessage(), e);
+            }
+        }
+    }
+
+    private static void sleepBackoff(int attempt) {
+        try {
+            Thread.sleep(20L * (1L << (attempt - 1))); // 20/40/80ms
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     @Override
     public OrderRecord commitOrder(String userId, String requestId, String claimToken,
                                    String sku, int qty, long nowMs, boolean crashAfterCommitBeforeIdem) {
+        return withDeadlockRetry("commitOrder",
+                () -> commitOrderOnce(userId, requestId, claimToken, sku, qty, nowMs, crashAfterCommitBeforeIdem));
+    }
+
+    private OrderRecord commitOrderOnce(String userId, String requestId, String claimToken,
+                                        String sku, int qty, long nowMs, boolean crashAfterCommitBeforeIdem)
+            throws SQLException {
         String idemKey = userId + "|" + requestId;
         try {
             OrderRecord existing = findByUserRequest(userId, requestId);
@@ -318,7 +379,7 @@ public class MysqlOrderStore implements OrderStorePort {
             throw e;
         } catch (SQLException e) {
             rollbackQuietly();
-            throw new IllegalStateException("commitOrder 失败: " + e.getMessage(), e);
+            throw e; // 交给 withDeadlockRetry 判断 1213/1205 重试
         }
     }
 
@@ -410,6 +471,10 @@ public class MysqlOrderStore implements OrderStorePort {
 
     @Override
     public OrderRecord payOrder(String userId, String orderNo, long nowMs) {
+        return withDeadlockRetry("payOrder", () -> payOrderOnce(userId, orderNo, nowMs));
+    }
+
+    private OrderRecord payOrderOnce(String userId, String orderNo, long nowMs) throws SQLException {
         try {
             OrderRecord order = findOrder(orderNo);
             if (order == null) throw new BusinessException(ErrorCode.NOT_FOUND, "订单不存在: " + orderNo);
@@ -461,12 +526,16 @@ public class MysqlOrderStore implements OrderStorePort {
             throw e;
         } catch (SQLException e) {
             rollbackQuietly();
-            throw new IllegalStateException("payOrder 失败: " + e.getMessage(), e);
+            throw e;
         }
     }
 
     @Override
     public OrderRecord cancelOrder(String userId, String orderNo, long nowMs) {
+        return withDeadlockRetry("cancelOrder", () -> cancelOrderOnce(userId, orderNo, nowMs));
+    }
+
+    private OrderRecord cancelOrderOnce(String userId, String orderNo, long nowMs) throws SQLException {
         try {
             OrderRecord order = findOrder(orderNo);
             if (order == null) throw new BusinessException(ErrorCode.NOT_FOUND, "订单不存在: " + orderNo);
@@ -515,30 +584,34 @@ public class MysqlOrderStore implements OrderStorePort {
             throw e;
         } catch (SQLException e) {
             rollbackQuietly();
-            throw new IllegalStateException("cancelOrder 失败: " + e.getMessage(), e);
+            throw e;
         }
     }
 
     @Override
     public List<OutboxEvent> claimOutbox(String owner, long nowMs, long leaseMs, int batchSize) {
+        // 多实例安全领取：FOR UPDATE SKIP LOCKED 让并发 worker 各拿不同批次，不互相阻塞也不重复领取。
+        // 单条 SELECT ... FOR UPDATE + 同事务 UPDATE 完成"选+改"，避免 SELECT-then-UPDATE 的竞争与空转。
         try {
             List<OutboxEvent> claimed = new ArrayList<>();
-            // 条件更新抢占：PENDING 或 CLAIMED 且租约过期
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT event_id, order_no, event_type, aggregate_version, payload, status, owner, lease_until_ms, retry_count FROM outbox_event " +
-                    "WHERE status='PENDING' OR (status='CLAIMED' AND lease_until_ms < ?) ORDER BY event_id LIMIT ?")) {
+                    "SELECT event_id, order_no, event_type, aggregate_version, payload, status, owner, lease_until_ms, retry_count " +
+                    "FROM outbox_event " +
+                    "WHERE status='PENDING' OR (status='CLAIMED' AND lease_until_ms < ?) " +
+                    "ORDER BY event_id LIMIT ? FOR UPDATE SKIP LOCKED")) {
                 ps.setLong(1, nowMs);
                 ps.setInt(2, batchSize);
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
                         String eventId = rs.getString(1);
+                        // 已被本事务锁定的行，直接条件更新即可（无需再判状态，但仍保留 CAS 防御）
                         try (PreparedStatement upd = conn.prepareStatement(
-                                "UPDATE outbox_event SET status='CLAIMED', owner=?, lease_until_ms=? WHERE event_id=? AND status=? AND lease_until_ms=?")) {
+                                "UPDATE outbox_event SET status='CLAIMED', owner=?, lease_until_ms=? " +
+                                "WHERE event_id=? AND (status='PENDING' OR (status='CLAIMED' AND lease_until_ms < ?))")) {
                             upd.setString(1, owner);
                             upd.setLong(2, nowMs + leaseMs);
                             upd.setString(3, eventId);
-                            upd.setString(4, rs.getString(6));
-                            upd.setLong(5, rs.getLong(8));
+                            upd.setLong(4, nowMs);
                             if (upd.executeUpdate() == 1) {
                                 claimed.add(new OutboxEvent(eventId, rs.getString(2), rs.getString(3), rs.getInt(4),
                                         rs.getString(5), OutboxStatus.CLAIMED, owner, nowMs + leaseMs, rs.getInt(9)));

@@ -219,6 +219,17 @@
 - `scripts/run_examples.py` 升级：支持 `examples.json` 的 `jars` 字段（本地 m2 相对路径）加入 classpath；jar 缺失或服务不可达时输出 `SKIP` 并保留离线 PASS，不伪造结果。`scripts/examples.json` 129 条。
 - 门禁：`validate_kb.py` 95 主题 / 0 planned / 129 示例；`run_examples.py` 129/129 通过（MQ 服务停止时 `SeckillMqDemo` 走 SKIP 降级，MySQL 可达时真实通过）。
 
+## 并发专项与跨进程部署验证（2026-12-25）
+
+推进上一轮列出的 5 项缺口中的 4 项（Redis/MySQL 集群压测仅做了单机真实 Redis）：
+- `MysqlOrderStore.claimOutbox` 改为 **`SELECT ... FOR UPDATE SKIP LOCKED` + 同事务 UPDATE**；4 个独立连接并发领取 30 条 Outbox，**无重复、合计恰好 30 条**。
+- 新增 `withDeadlockRetry`：MySQL **1213（死锁）/1205（锁等待超时）** 最多重试 3 次（20/40/80ms 退避），超过才抛错；`commitOrder`/`payOrder`/`cancelOrder` 全部接入。
+- `claimIdempotency` 由「先 SELECT 再 INSERT」改为 **`INSERT IGNORE` + 回读判定**：跨进程验证暴露的真实缺陷（两进程同时抢同一幂等键会撞主键 500），修复后并发只会有 1 个 `ACQUIRED`，其余 `REPLAY/CONFLICT/IN_PROGRESS`。
+- 新增 `MysqlOrderStoreConcurrencyTest`：SKIP LOCKED 领取、30 连接抢 10 件恰好 10 成功、锁等待 1205（约 1s）、并发支付/取消 1 赢家 1 STATE_CONFLICT、取消后库存守恒、对账 0 差异。
+- 新增 `MultiProcessNode`：3 个独立 JVM（18081/18082/18083）共享同一 MySQL；跨进程并发同一幂等键 → `created=1 replayed=0 inProgress409=2`，收敛后三节点重放同一 `orderNo=ORD-5`；共享库 3 笔订单、`sku-mp` 守恒 10。
+- 新增 `SeckillRealStackBenchmark`：真实 Redis Lua（本机 6379）压测——充足库存 500 → 2127.7 req/s（P50 2.85ms）；高竞争 20 → 总 2857.1 req/s、有效成单 571.4/s；对账 PASS。**DB 持久化仍为 SeckillStore 本地事务替身，未接真实 MySQL**。
+- 门禁：`validate_kb.py` 132 示例；`run_examples.py` 132/132（需 `KB_DB_PASSWORD` 时 MySQL 示例真实通过，否则 SKIP 降级）。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/并发正确性；项目二在真实 RocketMQ 5.3.1 上具备 Outbox 投递与消费幂等语义；项目一/二/三与配置治理均有本地分层切片。**仍未验证**：多实例共享 MySQL 的并发压测、`FOR UPDATE SKIP LOCKED` 领取、死锁/锁等待专项、Redis/MySQL 集群压测、跨进程部署。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二在真实 RocketMQ 5.3.1 上具备 Outbox 投递与消费幂等语义，且在真实 Redis Lua 上有压测数据。**仍未验证**：Redis/MySQL 集群（主从、Cluster、Sentinel）压测、项目二真实 MySQL 持久化、多实例服务发现与健康检查、跨进程部署后的故障切换。个人进度全 not-started/L0，仍需独立练习与原理验收。
