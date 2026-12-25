@@ -22,7 +22,7 @@ public final class RespStockStore implements StockStore, AutoCloseable {
     /** 预扣 Lua：与 docs/03 §3.6 一致（去重、epoch、库存不足、未初始化）。 */
     static final String RESERVE_LUA =
             "if redis.call('EXISTS', KEYS[2]) == 1 then return 2 end " +
-            "local epoch = tonumber(redis.call('GET', 'seckill:'..ARGV[4]..':epoch') or '0') " +
+            "local epoch = tonumber(redis.call('GET', KEYS[3]) or '0') " +
             "if epoch ~= tonumber(ARGV[3]) then return -3 end " +
             "local stock = tonumber(redis.call('GET', KEYS[1]) or '-1') " +
             "if stock < 0 then return -2 end " +
@@ -134,7 +134,9 @@ public final class RespStockStore implements StockStore, AutoCloseable {
     @Override
     public long reserve(String stockKey, String receiptKey, String reservationNo, long activityId, long epoch,
                         int quantity, long nowMs) {
-        Object reply = command("EVAL", RESERVE_LUA, "2", stockKey, receiptKey,
+        // Cluster 兼容：stock / receipt / epoch 三键共用 {activityId} hash tag，落同一 slot
+        String epochKey = SeckillModels.epochKey(activityId);
+        Object reply = command("EVAL", RESERVE_LUA, "3", stockKey, receiptKey, epochKey,
                 String.valueOf(quantity), reservationNo, String.valueOf(epoch), String.valueOf(activityId));
         return toLong(reply);
     }
@@ -223,7 +225,11 @@ public final class RespStockStore implements StockStore, AutoCloseable {
             return;
         }
 
-        String prefix = "seckill:smoke:" + Long.toHexString(System.nanoTime()) + ":";
+        long actId = 900000L + (System.nanoTime() % 1000);
+        // 同一活动的所有键共享 {activityId} hash tag → 落同一 slot，Cluster 模式下 EVAL 才能执行
+        String stockKey = SeckillModels.stockKey(actId);
+        String epochKey = SeckillModels.epochKey(actId);
+        String missingStock = SeckillModels.stockKey(actId + 1);
         try (RespStockStore store = new RespStockStore(host, port)) {
             try {
                 System.out.println("Redis PONG=" + store.command("PING"));
@@ -232,27 +238,28 @@ public final class RespStockStore implements StockStore, AutoCloseable {
                 System.out.println("PASS seckill.RespStockStore: offline RESP codec only");
                 return;
             }
-            long actId = 900000L + (System.nanoTime() % 1000);
-            String stockKey = prefix + "stock";
-            store.setEpoch(prefix + "epoch", 0L);
+            store.setEpoch(epochKey, 0L);
             store.setAvailable(stockKey, 5);
-            expect(store.reserve(stockKey, prefix + "rcpt:r1", "r1", actId, 0L, 2, System.currentTimeMillis()) == 3,
-                    "正常预扣应返回剩余 3");
-            expect(store.reserve(stockKey, prefix + "rcpt:r1", "r1", actId, 0L, 2, System.currentTimeMillis()) == 2,
-                    "重复预扣应返回 2");
+            expect(store.reserve(stockKey, SeckillModels.receiptKey("rsv:" + actId + ":r1"), "r1", actId, 0L, 2,
+                    System.currentTimeMillis()) == 3, "正常预扣应返回剩余 3");
+            expect(store.reserve(stockKey, SeckillModels.receiptKey("rsv:" + actId + ":r1"), "r1", actId, 0L, 2,
+                    System.currentTimeMillis()) == 2, "重复预扣应返回 2");
             expect(store.available(stockKey) == 3L, "重复预扣不得再扣");
-            expect(store.reserve(stockKey, prefix + "rcpt:r3", "r3", actId, 0L, 4, System.currentTimeMillis()) == -1,
-                    "库存不足应返回 -1");
-            expect(store.reserve(stockKey, prefix + "rcpt:r4", "r4", actId, 7L, 1, System.currentTimeMillis()) == -3,
-                    "epoch 不匹配应返回 -3");
-            expect(store.reserve(prefix + "missing-stock", prefix + "rcpt:r5", "r5", actId, 0L, 1,
+            expect(store.reserve(stockKey, SeckillModels.receiptKey("rsv:" + actId + ":r3"), "r3", actId, 0L, 4,
+                    System.currentTimeMillis()) == -1, "库存不足应返回 -1");
+            expect(store.reserve(stockKey, SeckillModels.receiptKey("rsv:" + actId + ":r4"), "r4", actId, 7L, 1,
+                    System.currentTimeMillis()) == -3, "epoch 不匹配应返回 -3");
+            expect(store.reserve(missingStock, SeckillModels.receiptKey("rsv:" + (actId + 1) + ":r5"), "r5", actId + 1, 0L, 1,
                     System.currentTimeMillis()) == -2, "活动未初始化应返回 -2");
-            long rel1 = store.release(stockKey, prefix + "rel:o1", "o1", 2, System.currentTimeMillis());
-            long rel2 = store.release(stockKey, prefix + "rel:o1", "o1", 2, System.currentTimeMillis());
+            long rel1 = store.release(stockKey, SeckillModels.releaseReceiptKey(actId, "o1"), "o1", 2, System.currentTimeMillis());
+            long rel2 = store.release(stockKey, SeckillModels.releaseReceiptKey(actId, "o1"), "o1", 2, System.currentTimeMillis());
             expect(rel1 == 1 && rel2 == 0, "归还应先 1 后 0");
             expect(store.available(stockKey) == 5L, "归还后应回到 5");
-            store.command("DEL", stockKey, prefix + "epoch", prefix + "rcpt:r1", prefix + "rcpt:r3",
-                    prefix + "rcpt:r4", prefix + "rcpt:r5", prefix + "rel:o1");
+            store.command("DEL", stockKey, epochKey,
+                    SeckillModels.receiptKey("rsv:" + actId + ":r1"),
+                    SeckillModels.receiptKey("rsv:" + actId + ":r3"),
+                    SeckillModels.receiptKey("rsv:" + actId + ":r4"),
+                    SeckillModels.releaseReceiptKey(actId, "o1"));
             System.out.println("PASS seckill.RespStockStore: real Redis RESP + Lua reserve/idempotent/soldout/epoch/uninit/release");
         }
     }

@@ -18,6 +18,8 @@
 | 切片验收 | [SeckillSliceTest.java](seckill/SeckillSliceTest.java) | 正常/重复/冲突/售罄/活动关闭、`AFTER_INIT`/`AFTER_REDIS`/`AFTER_LOCK` 恢复、receipt 丢失→RECONCILING、二次确认对账、旧 epoch 拒绝、30 并发不超卖、Outbox 租约 |
 | MySQL 验收 | [SeckillMysqlTest.java](seckill/SeckillMysqlTest.java) | 真实 MySQL 8.0：预扣/重复/冲突/售罄、支付/取消、**20 线程抢 5 件恰好 5 成功 15 售罄**、重启新连接状态一致、Outbox、对账 0 差异 |
 | 跨进程节点 | [SeckillMultiProcessNode.java](seckill/SeckillMultiProcessNode.java) | 3 个独立 JVM 共享 MySQL(sk)+Redis：30 用户跨节点抢 15 件恰好 15 成功 15 售罄；同用户跨节点只产生 1 条预扣；对账 0 差异（需显式 `--port/--join`，门禁默认离线自检） |
+| Redis 拓扑验证 | [RedisTopologyDemo.java](seckill/RedisTopologyDemo.java) | Sentinel 主节点发现 + Cluster `cluster_state:ok`/同槽位/MOVED 重定向路由 + EVAL 语义（需 `--sentinel=` 或 `--cluster=`） |
+| MySQL 复制验证 | [MysqlReplicationDemo.java](seckill/MysqlReplicationDemo.java) | 从库 `Replica_IO/SQL_Running=Yes`、主库写入 15s 内复制到从库（需 `--master= --replica=`） |
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
@@ -126,6 +128,23 @@ java -cp $cp seckill.SeckillMultiProcessNode --port=0 --join=http://127.0.0.1:18
 1. `findOrInitReservation` 先 SELECT 再 INSERT → 并发同用户会撞唯一键；改为 **`INSERT IGNORE` + 回读判定**。
 2. `lockInDb` 在 REPEATABLE READ 下普通读快照导致并发撞 `sk_orders` 唯一键；改为 **`sk_flow` 唯一键 `INSERT IGNORE` 原子占位**，占位失败方回读已建订单幂等返回。
 
+## 拓扑验证（Redis Cluster / Sentinel / MySQL 主从）
+
+Redis 键统一使用 `{activityId}` hash tag，使同一活动的 `stock` / `epoch` / `receipt` / `release` 键落同一 slot（Cluster 下 EVAL 原子执行的前提）。
+
+```powershell
+# Redis 拓扑（需先起 Cluster 7001-7003 或 Sentinel 26380）
+java -cp $d seckill.RedisTopologyDemo --sentinel=127.0.0.1:26380 --master=mymaster
+java -cp $d seckill.RedisTopologyDemo --cluster=127.0.0.1:7001,127.0.0.1:7002,127.0.0.1:7003
+# MySQL 主从（需先起从库 3307 并配置复制）
+java -cp "$d;$jar" seckill.MysqlReplicationDemo --master=127.0.0.1:3306 --replica=127.0.0.1:3307
+```
+
+实测：
+- **Sentinel**：`SENTINEL get-master-addr-by-name mymaster` → 127.0.0.1:6380 → 连主执行 EVAL，预扣/幂等/售罄/epoch/归还语义全部通过。
+- **Cluster**：`cluster_state:ok`、同活动键同槽（`CLUSTER KEYSLOT` 一致）、**MOVED 重定向路由**后 EVAL 成功。
+- **MySQL 主从**：`Replica_IO_Running=Yes` / `Replica_SQL_Running=Yes`、`lag=0`，主库写入 `repl_demo.repl_probe` → 15s 内从库读到同一 token。
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**；**未实现**：Redis/MySQL 集群拓扑压测、服务发现与健康检查、跨进程故障切换。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**；**未实现**：服务发现与健康检查、跨进程故障切换（自动 failover 后重连）。

@@ -140,7 +140,7 @@ public final class SeckillService {
         synchronized (store.lock()) {
             store.cancel(orderNo, nowMs);
         }
-        long released = stock.release(stockKey(order.activityId), releaseReceiptKey(orderNo), orderNo, order.quantity, nowMs);
+        long released = stock.release(stockKey(order.activityId), releaseReceiptKey(order.activityId, orderNo), orderNo, order.quantity, nowMs);
         store.addOutbox("evt:cancel:" + orderNo, orderNo, "SEC_ORDER_CANCELLED", 2);
         return released;
     }
@@ -209,7 +209,7 @@ public final class SeckillService {
             if (o.status == OrderStatus.WAIT_PAY && o.expireAtMs <= nowMs) {
                 try {
                     synchronized (store.lock()) { store.cancel(o.orderNo, nowMs); }
-                    stock.release(stockKey(o.activityId), releaseReceiptKey(o.orderNo), o.orderNo, o.quantity, nowMs);
+                    stock.release(stockKey(o.activityId), releaseReceiptKey(o.activityId, o.orderNo), o.orderNo, o.quantity, nowMs);
                 } catch (RuntimeException ignored) {
                     // 下一轮再试；对账会登记 RELEASE_MISSING
                 }
@@ -352,7 +352,7 @@ public final class SeckillService {
                     boolean hasReceipt = stock.hasReceipt(receiptKey(r.reservationNo));
                     if (r.status == ReservationStatus.RESERVED && hasReceipt) {
                         // 幂等归还（release receipt 按 reservationNo 用同一动作号）
-                        stock.release(stockKey(activityId), releaseReceiptKey(r.reservationNo), r.reservationNo, r.quantity, nowMs);
+                        stock.release(stockKey(activityId), releaseReceiptKey(activityId, r.reservationNo), r.reservationNo, r.quantity, nowMs);
                         store.transition(r.reservationNo, ReservationStatus.RESERVED, ReservationStatus.ROLLED_BACK, r.receipt);
                         store.clearDiff(DiffType.RESERVATION_TIMEOUT, r.reservationNo);
                         fixed++;

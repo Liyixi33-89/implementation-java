@@ -149,10 +149,24 @@ public final class SeckillModels {
         return "rsv:" + activityId + ":" + userId;
     }
 
-    public static String stockKey(long activityId) { return "seckill:" + activityId + ":stock"; }
-    public static String epochKey(long activityId) { return "seckill:" + activityId + ":epoch"; }
-    public static String receiptKey(String reservationNo) { return "seckill:receipt:" + reservationNo; }
-    public static String releaseReceiptKey(String orderNo) { return "seckill:release:" + orderNo; }
+    // Redis 键统一用 hash tag {activityId}：同一活动相关键落在同一 slot，才能用 EVAL 原子操作（Cluster 要求）
+    public static String stockKey(long activityId) { return "seckill:{" + activityId + "}:stock"; }
+    public static String epochKey(long activityId) { return "seckill:{" + activityId + "}:epoch"; }
+    public static String receiptKey(String reservationNo) {
+        return "seckill:{" + activityTag(reservationNo) + "}:receipt:" + reservationNo;
+    }
+    public static String releaseReceiptKey(long activityId, String orderNo) {
+        return "seckill:{" + activityId + "}:release:" + orderNo;
+    }
+
+    /** 从预扣号 rsv:&lt;activityId&gt;:&lt;userId&gt; 提取活动号作为 hash tag；无法解析时用自身。 */
+    private static String activityTag(String reservationNo) {
+        if (reservationNo != null && reservationNo.startsWith("rsv:")) {
+            int i = reservationNo.indexOf(':', 4);
+            if (i > 4) return reservationNo.substring(4, i);
+        }
+        return String.valueOf(reservationNo);
+    }
 
     public static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);

@@ -15,4 +15,6 @@
 
 **已覆盖（跨进程多实例，`SeckillMultiProcessNode`）**：3 个独立 JVM 共享 MySQL `sk` + Redis——30 用户跨节点抢 15 件恰好 15 成功 15 售罄；同用户跨节点只产生 1 条预扣（`QUEUING/ALREADY_JOINED` 语义）；并发后对账 0 差异。
 
-**尚未覆盖**：Redis/MySQL 集群拓扑压测、服务发现与健康检查、跨进程故障切换（planned）。
+**已覆盖（拓扑，`RedisTopologyDemo` + `MysqlReplicationDemo`）**：Sentinel 主节点发现（`SENTINEL get-master-addr-by-name` → 主节点执行 EVAL 语义通过）；Cluster（`cluster_state:ok`、同活动键同槽、MOVED 重定向路由、EVAL 语义）；MySQL 主从（`Replica_IO/SQL_Running=Yes`、`lag=0`、主库写入 15s 内复制到从库）。键改造为 `{activityId}` hash tag 以支持 Cluster 同槽 EVAL。
+
+**尚未覆盖**：服务发现与健康检查、跨进程故障切换（自动 failover 后重连）、拓扑压测（吞吐/尾延迟随拓扑变化）（planned）。
