@@ -27,4 +27,6 @@
 
 **已覆盖（共享限流 + 注册中心 MySQL 持久化）**：`GatewaySharedRateLimitDemo`（2 网关共用一个 Redis 令牌桶 key，limit=5/秒 → 跨两网关 12 请求全局 5 放行 7 个 429，1.2s 后令牌补充恢复放行）；`RegistryMysqlPersistDemo`（注册 A/B 落 `registry_node` 表 → 下线 A 同步删除 → 重建注册中心从 MySQL 恢复 B）。
 
-**尚未覆盖**：网关限流按用户粒度（当前为全局桶）、注册中心变更推送（当前拉取式）（planned）。
+**已覆盖（按用户限流 + 变更推送）**：`GatewayPerUserRateLimitDemo`（每用户独立令牌桶，2/秒/用户：A 4 次 2 通过 2 拒绝、B 同期同样且互不影响、1.2s 后恢复）；`RegistryWatchDemo`（`GET /registry/watch` SSE 推送 SNAPSHOT/REGISTER/HEALTH/DEREGISTER，全程不轮询）。
+
+**尚未覆盖**：按 IP/接口维度限流、推送断线自动重连（客户端侧）（planned）。

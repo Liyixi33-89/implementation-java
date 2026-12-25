@@ -74,15 +74,41 @@ public final class SeckillGateway implements AutoCloseable {
         return windowCount.incrementAndGet() <= rateLimitPerSecond;
     }
 
+    /** 解析请求体里的 userId 做按用户限流；解析不到时退化为全局限流。 */
+    private static String extractUserId(String body) {
+        if (body == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"userId\"\\s*:\\s*\"([^\"]*)\"").matcher(body);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** 按维度限流：rateLimiter 支持按 key 时用它，否则用本地窗口（每 key 独立计数）。 */
+    private boolean allow(String key) {
+        if (rateLimiter != null) return rateLimiter.allow(key);
+        if (key == null || key.isEmpty()) return true;
+        long now = System.currentTimeMillis();
+        long[] w = userWindows.computeIfAbsent(key, k -> new long[]{now, 0});
+        synchronized (w) {
+            if (now - w[0] >= 1000) { w[0] = now; w[1] = 0; }
+            if (w[1] >= rateLimitPerSecond) return false;
+            w[1]++;
+            return true;
+        }
+    }
+
+    private final Map<String, long[]> userWindows = new ConcurrentHashMap<>();
+
     private void handleReserve(HttpExchange ex) throws IOException {
         try {
-            if (!allow()) {
+            String activityId = ex.getRequestHeaders().getFirst("X-Activity-Id");
+            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String userId = extractUserId(body);
+            // 先按用户独立桶限流（每用户限流），再兜底全局限流（防总量打爆后端）
+            boolean perUserOk = userId == null || userId.isEmpty() || allow(userId);
+            if (!perUserOk || !allow()) {
                 totalRateLimited.incrementAndGet();
                 send(ex, 429, "{\"code\":\"RATE_LIMITED\",\"layer\":\"gateway\"}");
                 return;
             }
-            String activityId = ex.getRequestHeaders().getFirst("X-Activity-Id");
-            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             List<ServiceRegistry.Node> healthy = registry.healthyNodes();
             if (healthy.isEmpty()) {
                 send(ex, 503, "{\"code\":\"NO_HEALTHY_NODE\"}");

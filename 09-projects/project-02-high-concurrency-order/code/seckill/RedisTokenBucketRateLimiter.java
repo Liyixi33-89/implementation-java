@@ -63,8 +63,19 @@ public final class RedisTokenBucketRateLimiter implements RateLimiter, AutoClose
 
     @Override
     public synchronized boolean allow() {
+        return allowBucket(key);
+    }
+
+    /** 按维度限流：key 为非空值时用 `key:值` 作为独立桶（如每用户一个桶），否则用全局桶。 */
+    @Override
+    public synchronized boolean allow(String dimension) {
+        if (dimension == null || dimension.isEmpty()) return allowBucket(key);
+        return allowBucket(key + ":" + dimension);
+    }
+
+    private boolean allowBucket(String bucketKey) {
         try {
-            Object r = command("EVAL", TOKEN_BUCKET_LUA, "1", key,
+            Object r = command("EVAL", TOKEN_BUCKET_LUA, "1", bucketKey,
                     String.valueOf(limitPerSecond), String.valueOf(System.currentTimeMillis()));
             return r instanceof Long l && l == 1L;
         } catch (RuntimeException e) {

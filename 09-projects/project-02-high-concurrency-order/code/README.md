@@ -34,6 +34,8 @@
 | 共享限流验证 | [GatewaySharedRateLimitDemo.java](seckill/GatewaySharedRateLimitDemo.java) | 2 网关共用一个桶 key，limit=5/秒：跨两网关 12 请求 → 全局恰好 5 放行 7 个 429；1.2s 后令牌补充恢复放行 |
 | 节点存储抽象 | [RegistryNodeStore.java](seckill/RegistryNodeStore.java) / [FileRegistryNodeStore.java](seckill/FileRegistryNodeStore.java) / [MysqlRegistryNodeStore.java](seckill/MysqlRegistryNodeStore.java) | 注册中心节点持久化：本地快照文件（默认）或 MySQL `registry_node` 表 |
 | MySQL 持久化验证 | [RegistryMysqlPersistDemo.java](seckill/RegistryMysqlPersistDemo.java) | 注册 A/B → MySQL 表落库 → 下线 A 同步删除 → 重建注册中心从 MySQL 恢复 B |
+| 按用户限流 | [GatewayPerUserRateLimitDemo.java](seckill/GatewayPerUserRateLimitDemo.java) | 每用户独立令牌桶：用户 A 4 次 → 2 通过 2 拒绝；用户 B 同期 4 次 → 2 通过 2 拒绝（互不影响）；1.2s 后 A 恢复 |
+| 变更推送 | [RegistryWatchDemo.java](seckill/RegistryWatchDemo.java) | `GET /registry/watch` SSE：首帧 SNAPSHOT → 注册推 REGISTER → 摘除推 HEALTH（nodes 不含 A）→ 下线推 DEREGISTER，全程不轮询 |
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
@@ -212,6 +214,13 @@ java -cp "$d;$jar" seckill.RegistryMysqlPersistDemo
 - `RegistryNodeStore` 抽象 + `FileRegistryNodeStore`（快照文件）/ `MysqlRegistryNodeStore`（`registry_node` 表）；`ServiceRegistry.setNodeStore(...)` 注入。
 - 实测（`RegistryMysqlPersistDemo`）：`DB-AFTER-REGISTER nodes=2` → 下线 A `DB-AFTER-DEREGISTER nodes=1` → 重建注册中心 `RESTORED-FROM-MYSQL nodes=1`。
 
+## 按用户限流与注册中心变更推送
+
+- `RateLimiter` 增加 `allow(String key)` 维度方法：`RedisTokenBucketRateLimiter` 用 `key:userId` 作为独立桶（每用户一个桶），`SeckillGateway` 从请求体解析 `userId` 先按用户桶限流、再全局限流兜底。
+- `GatewayPerUserRateLimitDemo`（真实 Redis 6379，2/秒/用户）：`PER-USER A: ok=2 limited=2 | B: ok=2 limited=2`（互不影响）→ 1.2s 后 A 恢复放行。
+- `ServiceRegistry` 增加 SSE 订阅：`GET /registry/watch` 首帧推 SNAPSHOT（当前健康节点），之后每次变更推事件（`REGISTER` / `DEREGISTER` / `HEALTH`，携带最新健康节点 `nodes`）。⚠️ `HEALTH` 事件的 `id` 是发生变更的节点（被摘除的 A 仍出现在 `id`），要看 `nodes` 数组才知当前健康集合。
+- `RegistryWatchDemo`：全程不轮询 `/registry/nodes`，依次收到 `SNAPSHOT` → 2 个 `REGISTER` → `HEALTH`（nodes 已不含 A）→ `DEREGISTER`。
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**、**网关多实例高可用与注册中心快照持久化**、**网关跨实例共享限流（Redis 令牌桶）**、**注册中心 MySQL 持久化**。**未实现**：网关限流按用户粒度（当前全局桶）、注册中心变更推送（当前为拉取式查询）。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**、**网关多实例高可用与注册中心快照持久化**、**网关跨实例共享限流（Redis 令牌桶）**、**注册中心 MySQL 持久化**、**网关按用户粒度限流**、**注册中心 SSE 变更推送**。**未实现**：按 IP/接口维度限流、推送断线自动重连（客户端侧）。

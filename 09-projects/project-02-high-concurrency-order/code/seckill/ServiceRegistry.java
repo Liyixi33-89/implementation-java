@@ -83,6 +83,7 @@ public final class ServiceRegistry implements AutoCloseable {
         this.server.createContext("/registry/deregister", this::handleDeregister);
         this.server.createContext("/registry/nodes", this::handleNodes);
         this.server.createContext("/registry/all", this::handleAll);
+        this.server.createContext("/registry/watch", this::handleWatch);
         this.healthChecker = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "registry-health-checker");
             t.setDaemon(true);
@@ -171,6 +172,7 @@ public final class ServiceRegistry implements AutoCloseable {
     public void register(String id, String host, int port) {
         nodes.put(id, new Node(id, host, port));
         saveSnapshot();
+        publishChange("REGISTER", id);
         syncToPeers("/registry/register", "{\"id\":\"" + esc(id) + "\",\"host\":\"" + esc(host)
                 + "\",\"port\":" + port + "}");
     }
@@ -178,6 +180,7 @@ public final class ServiceRegistry implements AutoCloseable {
     public void deregister(String id) {
         nodes.remove(id);
         saveSnapshot();
+        publishChange("DEREGISTER", id);
         syncToPeers("/registry/deregister", "{\"id\":\"" + esc(id) + "\"}");
     }
 
@@ -185,11 +188,38 @@ public final class ServiceRegistry implements AutoCloseable {
     private void putLocal(String id, String host, int port) {
         nodes.put(id, new Node(id, host, port));
         saveSnapshot();
+        publishChange("REGISTER", id);
     }
 
     private void removeLocal(String id) {
         nodes.remove(id);
         saveSnapshot();
+        publishChange("DEREGISTER", id);
+    }
+
+    /** 订阅者：每个连接一个 BlockingQueue（推送事件，替代客户端轮询 /registry/nodes）。 */
+    private final List<java.util.concurrent.BlockingQueue<String>> watchers = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** 推送事件（变更事件 + 当前健康节点快照）。type = REGISTER/DEREGISTER/HEALTH。 */
+    private void publishChange(String type, String id) {
+        if (watchers.isEmpty()) return;
+        String event = "{\"type\":\"" + type + "\",\"id\":\"" + esc(id == null ? "" : id)
+                + "\",\"nodes\":[" + nodesJson() + "]}";
+        for (java.util.concurrent.BlockingQueue<String> q : watchers) {
+            q.offer(event);
+        }
+    }
+
+    private String nodesJson() {
+        StringBuilder sb = new StringBuilder();
+        List<Node> healthy = healthyNodes();
+        for (int i = 0; i < healthy.size(); i++) {
+            Node n = healthy.get(i);
+            if (i > 0) sb.append(',');
+            sb.append("{\"id\":\"").append(esc(n.id)).append("\",\"host\":\"").append(esc(n.host))
+                    .append("\",\"port\":").append(n.port).append('}');
+        }
+        return sb.toString();
     }
 
     /** 注册/下线同步到对等注册中心；对等不可用不阻塞本地（高可用：写本地成功即可）。 */
@@ -277,6 +307,7 @@ public final class ServiceRegistry implements AutoCloseable {
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build();
         for (Node n : nodes.values()) {
             n.lastProbeAtMs = System.currentTimeMillis();
+            boolean wasHealthy = n.healthy;
             boolean ok;
             try {
                 HttpResponse<String> r = client.send(
@@ -294,7 +325,38 @@ public final class ServiceRegistry implements AutoCloseable {
                 n.consecutiveFailures++;
                 if (n.consecutiveFailures >= failureThreshold) n.healthy = false;
             }
+            if (wasHealthy != n.healthy) publishChange("HEALTH", n.id);
         }
+    }
+
+    /** SSE 订阅：先推当前快照，再推每次变更；客户端无需轮询 /registry/nodes。 */
+    private void handleWatch(HttpExchange ex) throws IOException {
+        java.util.concurrent.BlockingQueue<String> q = new java.util.concurrent.LinkedBlockingQueue<>();
+        watchers.add(q);
+        try {
+            ex.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
+            ex.getResponseHeaders().set("Cache-Control", "no-cache");
+            ex.sendResponseHeaders(200, 0); // chunked
+            java.io.OutputStream out = ex.getResponseBody();
+            sendEvent(out, "{\"type\":\"SNAPSHOT\",\"nodes\":[" + nodesJson() + "]}");
+            long deadline = System.currentTimeMillis() + 30_000;
+            while (System.currentTimeMillis() < deadline) {
+                String event = q.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (event != null) sendEvent(out, event);
+            }
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        } catch (IOException ignored) {
+            // 客户端断开：静默结束
+        } finally {
+            watchers.remove(q);
+            try { ex.close(); } catch (RuntimeException ignored) {}
+        }
+    }
+
+    private static void sendEvent(java.io.OutputStream out, String json) throws IOException {
+        out.write(("data: " + json + "\n\n").getBytes(StandardCharsets.UTF_8));
+        out.flush();
     }
 
     @Override
