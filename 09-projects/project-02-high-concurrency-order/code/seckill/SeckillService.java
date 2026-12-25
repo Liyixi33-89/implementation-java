@@ -14,18 +14,18 @@ import static seckill.SeckillModels.*;
 public final class SeckillService {
     public enum Fault { NONE, AFTER_INIT, AFTER_REDIS, AFTER_LOCK }
 
-    private final SeckillStore store;
+    private final SeckillStorePort store;
     private final StockStore stock;
     private final Fault fault;
     private long scanSeq;
 
-    public SeckillService(SeckillStore store, StockStore stock, Fault fault) {
+    public SeckillService(SeckillStorePort store, StockStore stock, Fault fault) {
         this.store = store;
         this.stock = stock;
         this.fault = fault == null ? Fault.NONE : fault;
     }
 
-    public SeckillStore store() { return store; }
+    public SeckillStorePort store() { return store; }
     public StockStore stock() { return stock; }
 
     public void initActivity(long activityId, int total, long epoch) {

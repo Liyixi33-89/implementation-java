@@ -18,7 +18,7 @@ import static seckill.SeckillModels.*;
  * 承载活动/预扣记录/订单/库存流水/Outbox/对账记录，模拟 §3.5 表结构与唯一键。
  * Redis 只是可重建视图；恢复以本存储中的意图与状态为准。
  */
-public final class SeckillStore {
+public final class SeckillStore implements SeckillStorePort {
     private final Path walFile;
     private final Object lock = new Object();
     private final Map<Long, Activity> activities = new LinkedHashMap<>();

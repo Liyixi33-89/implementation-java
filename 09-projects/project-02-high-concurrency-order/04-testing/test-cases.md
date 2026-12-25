@@ -11,4 +11,6 @@
 | HTTP 端点 | `/seckill/reserve`、`/seckill/result/{no}`、订单 `pay`/`cancel`、`/internal/reconcile`、`/internal/rebuild`；401/400/200/409/429/503 语义 | [SeckillHttpServer.java](../code/seckill/SeckillHttpServer.java) |
 | 真实 Redis 冒烟（可选） | RESP 编解码 + Lua 预扣/幂等/库存不足(-1)/epoch(-3)/未初始化(-2)/归还幂等（真实 Redis 3.0.504 实测通过） | [RespStockStore.java](../code/seckill/RespStockStore.java) |
 
-**尚未覆盖**：真实 MySQL（仍为 WAL 替身）、真实 MQ 投递、跨进程并发写、MySQL/Redis/MQ 集群压测（planned）。
+**已覆盖（真实 MySQL 8.0.45，`SeckillMysqlTest`）**：预扣/重复/冲突/售罄、支付/取消、20 线程抢 5 件恰好 5 成功 15 售罄、重启新连接状态一致、Outbox 领取/确认、对账 0 差异；`MysqlSeckillStore` 条件更新 + 事务 + `FOR UPDATE SKIP LOCKED` + 1213/1205 重试。
+
+**尚未覆盖**：Redis/MySQL 集群拓扑压测、项目二跨进程多实例并发、服务发现与健康检查（planned）。

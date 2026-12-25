@@ -230,6 +230,14 @@
 - 新增 `SeckillRealStackBenchmark`：真实 Redis Lua（本机 6379）压测——充足库存 500 → 2127.7 req/s（P50 2.85ms）；高竞争 20 → 总 2857.1 req/s、有效成单 571.4/s；对账 PASS。**DB 持久化仍为 SeckillStore 本地事务替身，未接真实 MySQL**。
 - 门禁：`validate_kb.py` 132 示例；`run_examples.py` 132/132（需 `KB_DB_PASSWORD` 时 MySQL 示例真实通过，否则 SKIP 降级）。
 
+## 项目二真实 MySQL 持久化（2026-12-25）
+
+- 抽取 [SeckillStorePort](../../09-projects/project-02-high-concurrency-order/code/seckill/SeckillStorePort.java) 存储端口，`SeckillStore`（WAL 替身）与 `MysqlSeckillStore`（真实 MySQL）共用同一 `SeckillService`。
+- 新增 [seckill_schema.sql](../../09-projects/project-02-high-concurrency-order/code/seckill/seckill_schema.sql)：7 张 InnoDB 表（`sk_activity` 库存守恒 CHECK、`sk_reservation` 唯一键 `(activity_id,user_id)`、`sk_orders`、`sk_flow` 唯一键 `(flow_type,biz_no)`、`sk_outbox`、`sk_reconcile`、`sk_audit`）。
+- `MysqlSeckillStore`：条件更新 + 单事务 + `FOR UPDATE SKIP LOCKED` Outbox 领取 + MySQL 1213/1205 重试；口令来自 `KB_DB_PASSWORD`（无硬编码），默认库 `sk`。
+- `SeckillMysqlTest`（本机 MySQL 8.0.45 实测通过）：预扣/重复/冲突/售罄、支付/取消、**20 线程抢 5 件恰好 5 成功 15 售罄**、重启新连接状态一致、Outbox 领取/确认、对账 0 差异。
+- 门禁：`validate_kb.py` 135 示例；`run_examples.py` 135/135（有 `KB_DB_PASSWORD` 时 MySQL 示例真实通过；无口令时 SKIP 降级仍通过）。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二在真实 RocketMQ 5.3.1 上具备 Outbox 投递与消费幂等语义，且在真实 Redis Lua 上有压测数据。**仍未验证**：Redis/MySQL 集群（主从、Cluster、Sentinel）压测、项目二真实 MySQL 持久化、多实例服务发现与健康检查、跨进程部署后的故障切换。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据。**仍未验证**：Redis/MySQL 集群（主从、Cluster、Sentinel）压测、项目二跨进程多实例并发、多实例服务发现与健康检查。个人进度全 not-started/L0，仍需独立练习与原理验收。

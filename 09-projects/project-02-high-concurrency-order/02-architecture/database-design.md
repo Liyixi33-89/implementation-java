@@ -1,6 +1,6 @@
 # 数据库设计任务
 
-状态：当前为本地事务存储替身（`SeckillStore` 内存 + Append-Only WAL）与内存 Redis 替身（另有真实 Redis 3.0.504 冒烟）；真实 MySQL InnoDB 与 MQ 表结构校验仍为 planned。
+状态：**已实现真实 MySQL 8.0 持久化**（`MysqlSeckillStore` + `seckill_schema.sql`：7 张 InnoDB 表，条件更新 + 事务 + `FOR UPDATE SKIP LOCKED` Outbox 领取 + 1213/1205 重试，20 线程抢 5 件实测通过）；同时保留 `SeckillStore`（内存 + Append-Only WAL）作为离线替身；Redis 有内存替身 + 真实 Redis 3.0.504 适配器（`RespStockStore`）。Redis/MySQL 集群拓扑压测仍为 planned。
 
 交付要求：实体与字段、主外键/唯一约束、查询对应索引、状态/幂等记录、事件 Outbox、任务租约、审计/对账记录。
 

@@ -5,7 +5,7 @@
 | 项目 | 定位 | 当前代码/范围 |
 | --- | --- | --- |
 | [01 用户与订单管理](project-01-order-system/README.md) | 基础业务切片 → 模块化电商后台 | JDK 21 分层工程 + WAL 持久化 + HttpServer E2E + 本地压测报告 + **真实 MySQL 8.0 InnoDB 适配器**（单事务/条件更新/`SKIP LOCKED` 领取/死锁重试/锁等待/多连接与跨进程并发实测）；Spring 集成 planned |
-| [02 高并发订单](project-02-high-concurrency-order/README.md) | Redis/MQ/幂等/故障恢复 | 双日志恢复切片 + 秒杀预扣切片（意图优先、Redis Lua、重建、HTTP 端点、对照压测）+ **真实 RocketMQ 5.3.1 Outbox 投递/消费** + **真实 Redis Lua 栈压测**；真实 MySQL 集成 planned |
+| [02 高并发订单](project-02-high-concurrency-order/README.md) | Redis/MQ/幂等/故障恢复 | 双日志恢复切片 + 秒杀预扣切片（意图优先、Redis Lua、重建、HTTP 端点、对照压测）+ **真实 RocketMQ 5.3.1 Outbox 投递/消费** + **真实 Redis Lua 栈压测** + **真实 MySQL 8.0 持久化**（`MysqlSeckillStore`，20 线程抢 5 件实测）；集群压测 planned |
 | [03 任务调度平台](project-03-task-platform/README.md) | 执行、租约、重试与 fencing | JDK 21 分层切片（租约/fencing + 重试退避 + HTTP 管理端点）；MySQL/MQ 集成 planned |
 | [配置治理拓展](extension-config-platform/README.md) | P2 选做 | JDK 21 切片（乐观锁版本化 + 回滚 + 审计 + 客户端缓存 + HTTP 端点）；非主线验收 |
 
