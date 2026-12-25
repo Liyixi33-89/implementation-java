@@ -61,6 +61,28 @@ public final class SeckillHttpServer implements AutoCloseable {
         this.server.createContext("/seckill/orders/", this::handleOrder);
         this.server.createContext("/internal/reconcile/", this::handleReconcile);
         this.server.createContext("/internal/rebuild/", this::handleRebuild);
+        this.server.createContext("/health", this::handleHealth);
+    }
+
+    /** 健康检查：DB 读探活 + Redis 读探活；任一不可用返回 503（供负载均衡/服务发现摘除）。 */
+    private void handleHealth(HttpExchange exchange) throws IOException {
+        boolean dbOk;
+        boolean redisOk;
+        try {
+            service.store().reservations();   // 读探活：能读即 DB 可用
+            dbOk = true;
+        } catch (RuntimeException e) {
+            dbOk = false;
+        }
+        try {
+            service.stock().available(stockKey(1L));             // 触发一次 Redis 读
+            redisOk = true;
+        } catch (RuntimeException e) {
+            redisOk = false;
+        }
+        boolean up = dbOk && redisOk;
+        send(exchange, up ? 200 : 503, "{\"status\":\"" + (up ? "UP" : "DOWN") + "\",\"db\":" + dbOk
+                + ",\"redis\":" + redisOk + "}");
     }
 
     public void start() { server.start(); }
@@ -269,6 +291,12 @@ public final class SeckillHttpServer implements AutoCloseable {
                 HttpResponse<String> reconcile2 = post(client, base + "/internal/reconcile/1", null, "");
                 check(reconcile2.statusCode() == 200 && reconcile2.body().contains("\"diffs\":0"),
                         "并发后对账应仍无差异: " + reconcile2.body());
+
+                // 11) 健康检查：DB 读探活 + Redis 读探活都可用 → 200 UP
+                HttpResponse<String> health = get(client, base + "/health");
+                check(health.statusCode() == 200 && health.body().contains("\"status\":\"UP\"")
+                                && health.body().contains("\"db\":true") && health.body().contains("\"redis\":true"),
+                        "健康检查应 200 UP: " + health.body());
             }
             System.out.println("PASS seckill.SeckillHttpServer: reserve/result/pay/cancel/reconcile/rebuild, 20-thread flash, semantics");
         } finally {

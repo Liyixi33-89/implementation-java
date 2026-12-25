@@ -252,6 +252,13 @@
 - 新增 `MysqlReplicationDemo`：本机另起 3307 从库（`--initialize-insecure` + server-id=2）配置 `CHANGE REPLICATION SOURCE` → `Replica_IO_Running=Yes`/`Replica_SQL_Running=Yes`、`lag=0`；主库写入 `repl_demo.repl_probe` → 15s 内从库读到同一 token。
 - 门禁：`validate_kb.py` 138 示例；`run_examples.py` 138/138（拓扑不可达时 SKIP 降级）。拓扑实例（从库/Sentinel/Cluster）验证后已停止，系统 MySQL80 与 Redis 6379 保留。
 
+## Sentinel 故障切换与健康检查（2026-12-25）
+
+- 新增 [SentinelStockStore](../../09-projects/project-02-high-concurrency-order/code/seckill/SentinelStockStore.java)：经 `SENTINEL get-master-addr-by-name` 解析主节点，命令失败（断连/READONLY）重新解析并重连（最多 3 次）。
+- 新增 [RedisFailoverDemo](../../09-projects/project-02-high-concurrency-order/code/seckill/RedisFailoverDemo.java)：进程内起主 6380 / 从 6381 / 3 Sentinel（26380-26382, quorum=2）→ 预扣成功 → **杀主** → Sentinel 提升新主 6381 → 客户端自动重连 → 新主预扣成功且 `receipt` 已复制。
+- `SeckillHttpServer` 新增 `GET /health`：DB + Redis 读探活（UP 200 / DOWN 503），端到端用例已加断言。
+- 门禁：`validate_kb.py` 140 示例；`run_examples.py` 140/140（`RedisFailoverDemo` 真实执行故障切换；缺 redis-server/端口占用时 SKIP 降级）。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由与 MySQL 主从复制链路。**仍未验证**：服务发现与健康检查、跨进程故障切换（自动 failover 后重连）、拓扑吞吐压测。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查。**仍未验证**：服务发现注册中心、拓扑吞吐压测（吞吐/尾延迟随拓扑变化）。个人进度全 not-started/L0，仍需独立练习与原理验收。

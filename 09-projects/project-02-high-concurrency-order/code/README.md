@@ -20,6 +20,8 @@
 | 跨进程节点 | [SeckillMultiProcessNode.java](seckill/SeckillMultiProcessNode.java) | 3 个独立 JVM 共享 MySQL(sk)+Redis：30 用户跨节点抢 15 件恰好 15 成功 15 售罄；同用户跨节点只产生 1 条预扣；对账 0 差异（需显式 `--port/--join`，门禁默认离线自检） |
 | Redis 拓扑验证 | [RedisTopologyDemo.java](seckill/RedisTopologyDemo.java) | Sentinel 主节点发现 + Cluster `cluster_state:ok`/同槽位/MOVED 重定向路由 + EVAL 语义（需 `--sentinel=` 或 `--cluster=`） |
 | MySQL 复制验证 | [MysqlReplicationDemo.java](seckill/MysqlReplicationDemo.java) | 从库 `Replica_IO/SQL_Running=Yes`、主库写入 15s 内复制到从库（需 `--master= --replica=`） |
+| Sentinel 客户端 | [SentinelStockStore.java](seckill/SentinelStockStore.java) | 通过 `SENTINEL get-master-addr-by-name` 解析主节点；命令失败（断连/READONLY）时重新解析并重连（最多 3 次） |
+| 故障切换演练 | [RedisFailoverDemo.java](seckill/RedisFailoverDemo.java) | 进程内起主(6380)/从(6381)/3 Sentinel(26380-2) → 预扣 → 杀主 → Sentinel 提升新主 → 客户端重连 → 新主预扣成功且 receipt 已复制 |
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
@@ -145,6 +147,12 @@ java -cp "$d;$jar" seckill.MysqlReplicationDemo --master=127.0.0.1:3306 --replic
 - **Cluster**：`cluster_state:ok`、同活动键同槽（`CLUSTER KEYSLOT` 一致）、**MOVED 重定向路由**后 EVAL 成功。
 - **MySQL 主从**：`Replica_IO_Running=Yes` / `Replica_SQL_Running=Yes`、`lag=0`，主库写入 `repl_demo.repl_probe` → 15s 内从库读到同一 token。
 
+## 故障切换与健康检查
+
+- `SentinelStockStore`：Sentinel 发现主节点 + 断连/READONLY 时重新解析并重连（最多 3 次）。
+- `RedisFailoverDemo`：实测「主 6380 → 杀主 → Sentinel 提升 6381 → 客户端重连 → 新主预扣成功、receipt 已复制」。
+- `SeckillHttpServer` 新增 `GET /health`：DB + Redis 读探活，都可用返回 `200 {"status":"UP","db":true,"redis":true}`，任一不可用 `503 {"status":"DOWN",...}`（供负载均衡/服务发现摘除）。
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**；**未实现**：服务发现与健康检查、跨进程故障切换（自动 failover 后重连）。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**；**未实现**：服务发现注册中心、拓扑吞吐压测。

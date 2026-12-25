@@ -17,4 +17,6 @@
 
 **已覆盖（拓扑，`RedisTopologyDemo` + `MysqlReplicationDemo`）**：Sentinel 主节点发现（`SENTINEL get-master-addr-by-name` → 主节点执行 EVAL 语义通过）；Cluster（`cluster_state:ok`、同活动键同槽、MOVED 重定向路由、EVAL 语义）；MySQL 主从（`Replica_IO/SQL_Running=Yes`、`lag=0`、主库写入 15s 内复制到从库）。键改造为 `{activityId}` hash tag 以支持 Cluster 同槽 EVAL。
 
-**尚未覆盖**：服务发现与健康检查、跨进程故障切换（自动 failover 后重连）、拓扑压测（吞吐/尾延迟随拓扑变化）（planned）。
+**已覆盖（故障切换与健康检查）**：`SentinelStockStore` 自动发现主节点 + 断连/READONLY 重连；`RedisFailoverDemo`（杀主 6380 → Sentinel 提升 6381 → 客户端重连 → 新主预扣成功、receipt 已复制）；`SeckillHttpServer` `GET /health`（DB+Redis 探活，UP 200 / DOWN 503）。
+
+**尚未覆盖**：服务发现注册中心、拓扑吞吐压测（吞吐/尾延迟随拓扑变化）（planned）。
