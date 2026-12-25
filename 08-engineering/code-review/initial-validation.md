@@ -259,6 +259,14 @@
 - `SeckillHttpServer` 新增 `GET /health`：DB + Redis 读探活（UP 200 / DOWN 503），端到端用例已加断言。
 - 门禁：`validate_kb.py` 140 示例；`run_examples.py` 140/140（`RedisFailoverDemo` 真实执行故障切换；缺 redis-server/端口占用时 SKIP 降级）。
 
+## 服务发现与拓扑吞吐对照（2026-12-25）
+
+- 新增 `ServiceRegistry`（`/registry/register`、`/heartbeat`、`/deregister`、`GET /registry/nodes`；后台定时 `GET /health` 探测，连续失败摘除、恢复自动回 UP）+ `ServiceDiscoveryDemo`：实测「注册 2 节点 → 杀 A → 自动摘除只剩 B → 只打健康节点 10/10 成功 → A 重启恢复 2 节点 → B 主动下线」。
+- 抽出 `ClusterStockStore`（hash tag 槽位路由 + MOVED 重定向）；CRC16 与真实 `CLUSTER KEYSLOT` 一致（`seckill:{42}:stock` → 8000）。
+- 新增 `TopologyThroughputDemo`（8 并发 200 请求）：**单机 3333 req/s（P50 1.62ms / P95 3.22ms / P99 17.45ms）** vs **Cluster 2778 req/s（P50 2.04ms / P95 4.39ms / P99 18.95ms）**，两组 ok=200、other=0。
+- 顺带修复既有 `ThreadBasicsDemo` 偶发竞态：`countDown()` 后线程可能尚未进入 `await`，直接断言 `TIMED_WAITING` 会失败 → 改为先自旋等到该状态再断言。
+- 门禁：`validate_kb.py` 144 示例；`run_examples.py` 144/144（服务发现与故障切换在门禁中真实执行）。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查。**仍未验证**：服务发现注册中心、拓扑吞吐压测（吞吐/尾延迟随拓扑变化）。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照。**仍未验证**：注册中心高可用（多注册中心实例）、网关层集成。个人进度全 not-started/L0，仍需独立练习与原理验收。

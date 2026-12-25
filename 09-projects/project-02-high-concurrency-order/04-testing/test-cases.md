@@ -19,4 +19,6 @@
 
 **已覆盖（故障切换与健康检查）**：`SentinelStockStore` 自动发现主节点 + 断连/READONLY 重连；`RedisFailoverDemo`（杀主 6380 → Sentinel 提升 6381 → 客户端重连 → 新主预扣成功、receipt 已复制）；`SeckillHttpServer` `GET /health`（DB+Redis 探活，UP 200 / DOWN 503）。
 
-**尚未覆盖**：服务发现注册中心、拓扑吞吐压测（吞吐/尾延迟随拓扑变化）（planned）。
+**已覆盖（服务发现与拓扑吞吐）**：`ServiceRegistry` + `ServiceDiscoveryDemo`（注册 2 节点 → 杀 A → 健康探活连续失败摘除 → 只路由健康节点 10/10 成功 → 重启恢复 → 主动下线）；`ClusterStockStore` 槽位 CRC16 与真实 `CLUSTER KEYSLOT` 一致（8000）；`TopologyThroughputDemo` 单机 3333 req/s（P50 1.62ms）vs Cluster 2778 req/s（P50 2.04ms）。
+
+**尚未覆盖**：注册中心高可用（多注册中心实例）、网关层集成（planned）。

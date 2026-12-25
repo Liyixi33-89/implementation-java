@@ -1,0 +1,222 @@
+package seckill;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 轻量服务注册中心（服务发现 + 健康检查驱动摘除/恢复）：
+ *
+ * 端点：
+ *   POST /registry/register   {id, host, port}   注册节点
+ *   POST /registry/heartbeat  {id}               心跳续约（可选；主路径是健康检查）
+ *   POST /registry/deregister {id}               主动下线
+ *   GET  /registry/nodes                          只返回健康节点（DOWN 节点不返回）
+ *
+ * 健康检查：后台定时 GET 各节点的 /health；连接失败或非 200 → 标记 DOWN，恢复后自动回 UP。
+ * 这样负载均衡/服务发现只把流量发给健康实例（配合 SeckillHttpServer 的 /health）。
+ */
+public final class ServiceRegistry implements AutoCloseable {
+    private static final Pattern STRING_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*\"([^\"]*)\"");
+    private static final Pattern INT_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*(-?\\d+)");
+
+    public static final class Node {
+        public final String id;
+        public final String host;
+        public final int port;
+        public volatile boolean healthy = true;
+        public volatile int consecutiveFailures;
+        public volatile long lastProbeAtMs;
+
+        Node(String id, String host, int port) {
+            this.id = id;
+            this.host = host;
+            this.port = port;
+        }
+
+        public String baseUrl() { return "http://" + host + ":" + port; }
+    }
+
+    private final HttpServer server;
+    private final ExecutorService workers;
+    private final ScheduledExecutorService healthChecker;
+    private final Map<String, Node> nodes = new ConcurrentHashMap<>();
+    private final int failureThreshold;
+    private volatile long probeIntervalMs = 300;
+
+    public ServiceRegistry(int port) throws IOException {
+        this(port, 1);
+    }
+
+    public ServiceRegistry(int port, int failureThreshold) throws IOException {
+        this.failureThreshold = Math.max(1, failureThreshold);
+        this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 64);
+        this.workers = Executors.newFixedThreadPool(4);
+        this.server.setExecutor(workers);
+        this.server.createContext("/registry/register", this::handleRegister);
+        this.server.createContext("/registry/heartbeat", this::handleHeartbeat);
+        this.server.createContext("/registry/deregister", this::handleDeregister);
+        this.server.createContext("/registry/nodes", this::handleNodes);
+        this.healthChecker = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "registry-health-checker");
+            t.setDaemon(true);
+            return t;
+        });
+    }
+
+    public void start() {
+        server.start();
+        healthChecker.scheduleWithFixedDelay(this::probeAll, probeIntervalMs, probeIntervalMs, TimeUnit.MILLISECONDS);
+    }
+
+    public void setProbeIntervalMs(long ms) { this.probeIntervalMs = Math.max(50, ms); }
+
+    public int port() { return server.getAddress().getPort(); }
+
+    public List<Node> healthyNodes() {
+        List<Node> list = new ArrayList<>();
+        for (Node n : nodes.values()) if (n.healthy) list.add(n);
+        list.sort((a, b) -> a.id.compareTo(b.id));
+        return list;
+    }
+
+    public Node node(String id) { return nodes.get(id); }
+
+    public void register(String id, String host, int port) {
+        nodes.put(id, new Node(id, host, port));
+    }
+
+    public void deregister(String id) { nodes.remove(id); }
+
+    private void handleRegister(HttpExchange ex) throws IOException {
+        try {
+            Map<String, String> f = parseFlatJson(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String id = f.get("id");
+            String host = f.getOrDefault("host", "127.0.0.1");
+            int port = parseInt(f.get("port"), 0);
+            if (id == null || id.isBlank() || port <= 0) { send(ex, 400, "{\"code\":\"VALIDATION_ERROR\"}"); return; }
+            register(id, host, port);
+            send(ex, 200, "{\"id\":\"" + esc(id) + "\",\"registered\":true}");
+        } catch (RuntimeException e) {
+            send(ex, 500, "{\"code\":\"INTERNAL_ERROR\"}");
+        }
+    }
+
+    private void handleHeartbeat(HttpExchange ex) throws IOException {
+        Map<String, String> f = parseFlatJson(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+        String id = f.get("id");
+        Node n = id == null ? null : nodes.get(id);
+        if (n == null) { send(ex, 404, "{\"code\":\"NOT_FOUND\"}"); return; }
+        n.healthy = true;
+        n.consecutiveFailures = 0;
+        send(ex, 200, "{\"id\":\"" + esc(id) + "\",\"ok\":true}");
+    }
+
+    private void handleDeregister(HttpExchange ex) throws IOException {
+        Map<String, String> f = parseFlatJson(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+        String id = f.get("id");
+        if (id == null) { send(ex, 400, "{\"code\":\"VALIDATION_ERROR\"}"); return; }
+        deregister(id);
+        send(ex, 200, "{\"id\":\"" + esc(id) + "\",\"deregistered\":true}");
+    }
+
+    private void handleNodes(HttpExchange ex) throws IOException {
+        StringBuilder sb = new StringBuilder("[");
+        List<Node> healthy = healthyNodes();
+        for (int i = 0; i < healthy.size(); i++) {
+            Node n = healthy.get(i);
+            if (i > 0) sb.append(',');
+            sb.append("{\"id\":\"").append(esc(n.id)).append("\",\"host\":\"").append(esc(n.host))
+                    .append("\",\"port\":").append(n.port).append('}');
+        }
+        sb.append(']');
+        send(ex, 200, sb.toString());
+    }
+
+    /** 后台健康检查：逐个 GET /health；连续失败达到阈值 → DOWN；成功一次 → 回 UP。 */
+    public void probeAll() {
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build();
+        for (Node n : nodes.values()) {
+            n.lastProbeAtMs = System.currentTimeMillis();
+            boolean ok;
+            try {
+                HttpResponse<String> r = client.send(
+                        HttpRequest.newBuilder(URI.create(n.baseUrl() + "/health"))
+                                .timeout(Duration.ofMillis(800)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                ok = r.statusCode() == 200 && r.body().contains("\"status\":\"UP\"");
+            } catch (Exception e) {
+                ok = false;
+            }
+            if (ok) {
+                n.consecutiveFailures = 0;
+                n.healthy = true;
+            } else {
+                n.consecutiveFailures++;
+                if (n.consecutiveFailures >= failureThreshold) n.healthy = false;
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        healthChecker.shutdownNow();
+        server.stop(0);
+        workers.shutdownNow();
+        try { workers.awaitTermination(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+    }
+
+    private static void send(HttpExchange exchange, int status, String json) throws IOException {
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
+    }
+
+    private static Map<String, String> parseFlatJson(String body) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (body == null) return map;
+        Matcher ms = STRING_FIELD.matcher(body);
+        while (ms.find()) map.put(ms.group(1), ms.group(2));
+        Matcher mi = INT_FIELD.matcher(body);
+        while (mi.find()) map.put(mi.group(1), mi.group(2));
+        return map;
+    }
+
+    private static int parseInt(String v, int fallback) {
+        if (v == null) return fallback;
+        try { return Integer.parseInt(v); } catch (NumberFormatException e) { return fallback; }
+    }
+
+    private static String esc(String s) { return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\""); }
+
+    /** 离线自检入口（门禁默认）：不启动网络，验证节点模型与健康判定约定。 */
+    public static void main(String[] args) {
+        Node n = new Node("n1", "127.0.0.1", 18091);
+        if (!n.baseUrl().equals("http://127.0.0.1:18091")) throw new AssertionError("baseUrl 拼接错误");
+        if (!n.healthy) throw new AssertionError("新注册节点应默认健康");
+        if (!"n1".equals(n.id)) throw new AssertionError("节点 id 应保留");
+        System.out.println("SKIP seckill.ServiceRegistry: 需启动注册中心才有网络交互");
+        System.out.println("PASS seckill.ServiceRegistry: offline node model check only");
+    }
+}

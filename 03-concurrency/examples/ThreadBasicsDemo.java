@@ -34,6 +34,9 @@ public final class ThreadBasicsDemo {
         check(worker.getState() == Thread.State.NEW, "新建线程应为 NEW");
         worker.start();
         check(lifecycle.started.await(5, TimeUnit.SECONDS), "线程未启动");
+        // started.countDown() 后线程可能尚未真正进入 await：等到 TIMED_WAITING 再断言，避免竞态
+        long waitDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (worker.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < waitDeadline) Thread.onSpinWait();
         check(worker.getState() == Thread.State.TIMED_WAITING, "等待中应为 TIMED_WAITING，got " + worker.getState());
         lifecycle.release.countDown();
         worker.join(5000);
