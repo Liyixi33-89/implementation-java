@@ -61,6 +61,17 @@ public final class SeckillGateway implements AutoCloseable {
         this.windowStart.set(System.currentTimeMillis());
     }
 
+    private volatile RegistryWatcher watcher;
+
+    /** 注入 SSE 订阅客户端：网关优先读订阅缓存（不必每次请求都查注册中心）。 */
+    public void setWatcher(RegistryWatcher watcher) { this.watcher = watcher; }
+
+    private List<ServiceRegistry.Node> healthyNodes() {
+        RegistryWatcher w = watcher;
+        if (w != null && w.hasSnapshot()) return w.healthyNodes();
+        return registry.healthyNodes();
+    }
+
     public void start() { server.start(); }
     public int port() { return server.getAddress().getPort(); }
 
@@ -81,35 +92,56 @@ public final class SeckillGateway implements AutoCloseable {
         return m.find() ? m.group(1) : null;
     }
 
-    /** 按维度限流：rateLimiter 支持按 key 时用它，否则用本地窗口（每 key 独立计数）。 */
+    /** 按维度限流：rateLimiter 支持按 key 时用它，否则用本地窗口（每 key 独立计数，阈值 = limitPerSecond）。 */
     private boolean allow(String key) {
-        if (rateLimiter != null) return rateLimiter.allow(key);
+        return allow(key, rateLimitPerSecond);
+    }
+
+    private boolean allow(String key, int limitPerSecond) {
         if (key == null || key.isEmpty()) return true;
+        if (rateLimiter != null && limitPerSecond == rateLimitPerSecond) return rateLimiter.allow(key);
         long now = System.currentTimeMillis();
         long[] w = userWindows.computeIfAbsent(key, k -> new long[]{now, 0});
         synchronized (w) {
             if (now - w[0] >= 1000) { w[0] = now; w[1] = 0; }
-            if (w[1] >= rateLimitPerSecond) return false;
+            if (w[1] >= limitPerSecond) return false;
             w[1]++;
             return true;
         }
     }
 
     private final Map<String, long[]> userWindows = new ConcurrentHashMap<>();
+    /** 每 IP 限流阈值（<=0 表示不启用按 IP 限流；默认 0 保持与旧行为一致）。 */
+    private volatile int rateLimitPerIp;
+
+    public void setRateLimitPerIp(int perSecond) { this.rateLimitPerIp = perSecond; }
+
+    private static String extractClientIp(HttpExchange ex) {
+        String forwarded = ex.getRequestHeaders().getFirst("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            int comma = forwarded.indexOf(',');
+            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
+        }
+        return ex.getRemoteAddress() == null || ex.getRemoteAddress().getAddress() == null
+                ? null : ex.getRemoteAddress().getAddress().getHostAddress();
+    }
 
     private void handleReserve(HttpExchange ex) throws IOException {
         try {
             String activityId = ex.getRequestHeaders().getFirst("X-Activity-Id");
             String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String userId = extractUserId(body);
-            // 先按用户独立桶限流（每用户限流），再兜底全局限流（防总量打爆后端）
+            String clientIp = extractClientIp(ex);
+            // 先按用户独立桶限流（每用户限流），再按 IP 维度限流，最后兜底全局限流（防总量打爆后端）
             boolean perUserOk = userId == null || userId.isEmpty() || allow(userId);
-            if (!perUserOk || !allow()) {
+            boolean perIpOk = rateLimitPerIp <= 0 || clientIp == null
+                    || allow("ip:" + clientIp, rateLimitPerIp);
+            if (!perUserOk || !perIpOk || !allow()) {
                 totalRateLimited.incrementAndGet();
                 send(ex, 429, "{\"code\":\"RATE_LIMITED\",\"layer\":\"gateway\"}");
                 return;
             }
-            List<ServiceRegistry.Node> healthy = registry.healthyNodes();
+            List<ServiceRegistry.Node> healthy = healthyNodes();
             if (healthy.isEmpty()) {
                 send(ex, 503, "{\"code\":\"NO_HEALTHY_NODE\"}");
                 return;

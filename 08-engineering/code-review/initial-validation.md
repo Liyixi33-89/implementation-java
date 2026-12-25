@@ -297,6 +297,15 @@
 - `RegistryWatchDemo`：全程不轮询，收到 `SNAPSHOT` → 2×`REGISTER` → `HEALTH`（nodes 不含 A）→ `DEREGISTER`。
 - 门禁：`validate_kb.py` 157 示例；`run_examples.py` 157/157。
 
+## 网关订阅缓存、断线重连与按 IP 限流（2026-12-25）
+
+- 新增 `RegistryWatcher`：订阅注册中心 SSE，解析 `nodes` 整体替换本地缓存；断线自动重连（100ms 起退避，上限 2s），记录重连次数。
+- `SeckillGateway.setWatcher(watcher)` 优先读订阅缓存（未就绪回退 `registry.healthyNodes()`）；`setRateLimitPerIp(n)` 启用按 IP 限流（`X-Forwarded-For` 优先）。
+- 修一处偏移错误：解析 `"id":"` 的起点应为 `i+6`（之前写成 `i+7`），离线自检即暴露。
+- 修一处阈值错误：按 IP 限流最初复用了全局阈值（100000/秒）→ 改为 `allow("ip:"+ip, rateLimitPerIp)` 使用独立阈值。
+- `GatewaySubscribeAndIpLimitDemo` 实测：`WATCHER snapshot nodes=2` → 网关凭缓存 200 → 注册 C 缓存 3 → 注册中心关闭后重连 `+1` → `IP-LIMIT 10.0.0.1 ok=2 limited=2 | 10.0.0.2 allowed`。
+- 门禁：`validate_kb.py` 159 示例；`run_examples.py` 159/159。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送。**仍未验证**：按 IP/接口维度限流、推送断线自动重连（客户端侧）。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送、网关订阅缓存与断线重连、按 IP 维度限流。**仍未验证**：按接口维度限流。个人进度全 not-started/L0，仍需独立练习与原理验收。

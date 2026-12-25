@@ -29,4 +29,6 @@
 
 **已覆盖（按用户限流 + 变更推送）**：`GatewayPerUserRateLimitDemo`（每用户独立令牌桶，2/秒/用户：A 4 次 2 通过 2 拒绝、B 同期同样且互不影响、1.2s 后恢复）；`RegistryWatchDemo`（`GET /registry/watch` SSE 推送 SNAPSHOT/REGISTER/HEALTH/DEREGISTER，全程不轮询）。
 
-**尚未覆盖**：按 IP/接口维度限流、推送断线自动重连（客户端侧）（planned）。
+**已覆盖（订阅缓存 + 重连 + 按 IP 限流）**：`GatewaySubscribeAndIpLimitDemo`（网关凭 SSE 订阅缓存路由、注册 C 推进入缓存 2→3、注册中心关闭后 watcher 重连 +1、同 IP 4 次 2 通过 2 个 429 而换 IP 放行）。
+
+**尚未覆盖**：按接口维度限流（planned）。
