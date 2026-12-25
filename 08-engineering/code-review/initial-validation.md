@@ -281,6 +281,14 @@
 - 说明：网关限流窗口在实例本地，多网关实例下为"每实例独立计数"，跨实例共享限流（Redis 令牌桶）未做。
 - 门禁：`validate_kb.py` 148 示例；`run_examples.py` 148/148。
 
+## 网关跨实例共享限流与注册中心 MySQL 持久化（2026-12-25）
+
+- 新增 `RateLimiter` 接口 + `RedisTokenBucketRateLimiter`（Lua 令牌桶：`HMGET tokens/ts` → 按 `elapsed*limit/1000` 补充、上限 `limit`、`PEXPIRE 2000`）；`SeckillGateway` 可注入 `RateLimiter`（默认本地窗口），网关 `close()` 一并释放限流器。⚠️ Redis 3.0 不支持多字段 `HSET`，Lua 改为逐字段 `HSET` + `tostring`。
+- `GatewaySharedRateLimitDemo`（真实 Redis 6379）：2 网关共用同一桶 key、limit=5/秒 → 跨两网关 12 请求 **全局 5 放行 7 个 429**（本地窗口会是 2×5=10）；1.2s 后令牌补充恢复放行。
+- 新增 `RegistryNodeStore` 抽象（独立 `Entry` record 避免与 `ServiceRegistry` 循环依赖）+ `FileRegistryNodeStore` / `MysqlRegistryNodeStore`（`registry_node` 表）；`ServiceRegistry.setNodeStore(...)` 注入。
+- `RegistryMysqlPersistDemo`（真实 MySQL 8.0.45）：`DB-AFTER-REGISTER nodes=2` → 下线 A `DB-AFTER-DEREGISTER nodes=1` → 重建注册中心 `RESTORED-FROM-MYSQL nodes=1`。
+- 门禁：`validate_kb.py` 155 示例；`run_examples.py` 155/155（有 / 无 `KB_DB_PASSWORD` 均通过）。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用与注册中心快照持久化。**仍未验证**：网关限流跨实例共享、注册中心持久化到 MySQL。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）。**仍未验证**：网关限流按用户粒度（当前全局桶）、注册中心变更推送（当前拉取式）。个人进度全 not-started/L0，仍需独立练习与原理验收。

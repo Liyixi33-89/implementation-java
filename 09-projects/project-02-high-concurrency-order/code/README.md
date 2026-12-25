@@ -30,6 +30,10 @@
 | 秒杀网关 | [SeckillGateway.java](seckill/SeckillGateway.java) | 统一入口 + 从 ServiceRegistry 轮询健康节点 + 后端失败换节点重试 + 网关闭环限流 429 + `/gateway/stats` |
 | 网关集成验证 | [GatewayDemo.java](seckill/GatewayDemo.java) | 轮询路由 A3/B3 → 杀 A 后全走 B → 限流 3/秒 时 3 成功 5 个 429 |
 | 网关高可用 + 快照 | [GatewayHaDemo.java](seckill/GatewayHaDemo.java) | 2 个无状态网关实例都转发（gw1/gw2 各 A2/B2）；GW1 关闭后 GW2 仍 4/4 成功；注册中心快照文件在重启后恢复 A/B 节点 |
+| 共享限流器 | [RateLimiter.java](seckill/RateLimiter.java) / [RedisTokenBucketRateLimiter.java](seckill/RedisTokenBucketRateLimiter.java) | Redis 令牌桶 Lua（跨网关实例共享）：`capacity=limit` 每秒补 `limit` 令牌；Redis 不可达时降级放行 |
+| 共享限流验证 | [GatewaySharedRateLimitDemo.java](seckill/GatewaySharedRateLimitDemo.java) | 2 网关共用一个桶 key，limit=5/秒：跨两网关 12 请求 → 全局恰好 5 放行 7 个 429；1.2s 后令牌补充恢复放行 |
+| 节点存储抽象 | [RegistryNodeStore.java](seckill/RegistryNodeStore.java) / [FileRegistryNodeStore.java](seckill/FileRegistryNodeStore.java) / [MysqlRegistryNodeStore.java](seckill/MysqlRegistryNodeStore.java) | 注册中心节点持久化：本地快照文件（默认）或 MySQL `registry_node` 表 |
+| MySQL 持久化验证 | [RegistryMysqlPersistDemo.java](seckill/RegistryMysqlPersistDemo.java) | 注册 A/B → MySQL 表落库 → 下线 A 同步删除 → 重建注册中心从 MySQL 恢复 B |
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
@@ -194,6 +198,20 @@ java -cp $d seckill.GatewayDemo      # 网关路由/摘除/限流
 - 多网关实例：网关无状态（限流窗口在实例本地，计数按实例独立），客户端在多个网关间轮询；单网关挂掉不影响。
 - `GatewayHaDemo` 实测：`GW-HA gw1={"routed":{"A":2,"B":2}} gw2={"routed":{"A":2,"B":2}}` → `GW1 down: gw2 4/4 ok` → `REGISTRY-SNAPSHOT restored nodes=[A, B]`。
 
+## 共享限流与注册中心 MySQL 持久化
+
+- `RedisTokenBucketRateLimiter`：Lua 令牌桶（`HMGET tokens/ts` → 按 `elapsed*limit/1000` 补充，上限 `limit`），**所有网关实例共享同一 bucket key → 全局 QPS 上限与实例数无关**（本地窗口限流是「每实例 limit/秒」）。
+- `SeckillGateway` 构造可注入 `RateLimiter`（默认本地窗口，注入 Redis 令牌桶则跨实例共享）。
+- 实测（`GatewaySharedRateLimitDemo`）：2 网关共用桶 key、limit=5/秒 → 跨两网关 12 请求 **全局 5 放行 7 个 429**；1.2s 后令牌补充恢复放行。
+
+```powershell
+java -cp $d seckill.GatewaySharedRateLimitDemo
+java -cp "$d;$jar" seckill.RegistryMysqlPersistDemo
+```
+
+- `RegistryNodeStore` 抽象 + `FileRegistryNodeStore`（快照文件）/ `MysqlRegistryNodeStore`（`registry_node` 表）；`ServiceRegistry.setNodeStore(...)` 注入。
+- 实测（`RegistryMysqlPersistDemo`）：`DB-AFTER-REGISTER nodes=2` → 下线 A `DB-AFTER-DEREGISTER nodes=1` → 重建注册中心 `RESTORED-FROM-MYSQL nodes=1`。
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**、**网关多实例高可用与注册中心快照持久化**；**未实现**：网关限流跨实例共享（Redis 令牌桶）、注册中心持久化到 MySQL。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**、**网关多实例高可用与注册中心快照持久化**、**网关跨实例共享限流（Redis 令牌桶）**、**注册中心 MySQL 持久化**。**未实现**：网关限流按用户粒度（当前全局桶）、注册中心变更推送（当前为拉取式查询）。

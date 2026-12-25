@@ -66,6 +66,8 @@ public final class ServiceRegistry implements AutoCloseable {
     private volatile String[] peers = new String[0];
     /** 可选：节点快照文件（注册中心重启后不丢节点，避免全量服务发现空窗）。 */
     private volatile java.nio.file.Path snapshotFile;
+    /** 可选：节点存储（本地文件 / MySQL），setNodeStore 或 setSnapshotFile 时设置。 */
+    private volatile RegistryNodeStore nodeStore;
 
     public ServiceRegistry(int port) throws IOException {
         this(port, 1);
@@ -91,10 +93,25 @@ public final class ServiceRegistry implements AutoCloseable {
     /** 节点快照持久化：注册/下线后写盘；构造时若文件存在则加载（注册中心重启恢复服务列表）。 */
     public void setSnapshotFile(java.nio.file.Path file) {
         this.snapshotFile = file;
+        this.nodeStore = new FileRegistryNodeStore(file);
         loadSnapshot();
     }
 
+    /** 注入节点存储（如 MysqlRegistryNodeStore 把注册中心节点落到 MySQL）。 */
+    public void setNodeStore(RegistryNodeStore store) {
+        this.nodeStore = store;
+        loadSnapshot();
+    }
+
+    public RegistryNodeStore nodeStore() { return nodeStore; }
+
     private synchronized void saveSnapshot() {
+        if (nodeStore != null) {
+            List<RegistryNodeStore.Entry> entries = new ArrayList<>();
+            for (Node n : nodes.values()) entries.add(new RegistryNodeStore.Entry(n.id, n.host, n.port));
+            nodeStore.save(entries);
+            return;
+        }
         java.nio.file.Path f = snapshotFile;
         if (f == null) return;
         try {
@@ -108,6 +125,12 @@ public final class ServiceRegistry implements AutoCloseable {
     }
 
     private synchronized void loadSnapshot() {
+        if (nodeStore != null) {
+            for (RegistryNodeStore.Entry n : nodeStore.load()) {
+                nodes.putIfAbsent(n.id(), new Node(n.id(), n.host(), n.port()));
+            }
+            return;
+        }
         java.nio.file.Path f = snapshotFile;
         if (f == null || !java.nio.file.Files.exists(f)) return;
         try {

@@ -34,6 +34,7 @@ public final class SeckillGateway implements AutoCloseable {
     private final ExecutorService workers;
     private final HttpClient client;
     private final int rateLimitPerSecond;
+    private final RateLimiter rateLimiter;
     private final AtomicLong windowStart = new AtomicLong();
     private final AtomicInteger windowCount = new AtomicInteger();
     private final AtomicInteger rr = new AtomicInteger();
@@ -42,8 +43,15 @@ public final class SeckillGateway implements AutoCloseable {
     private final AtomicInteger totalFailovers = new AtomicInteger();
 
     public SeckillGateway(ServiceRegistry registry, int port, int rateLimitPerSecond) throws IOException {
+        this(registry, port, rateLimitPerSecond, null);
+    }
+
+    /** rateLimiter 非空时用它（如 RedisTokenBucketRateLimiter 做跨实例共享限流）；为空用本地窗口。 */
+    public SeckillGateway(ServiceRegistry registry, int port, int rateLimitPerSecond, RateLimiter rateLimiter)
+            throws IOException {
         this.registry = registry;
         this.rateLimitPerSecond = rateLimitPerSecond;
+        this.rateLimiter = rateLimiter;
         this.workers = Executors.newFixedThreadPool(16);
         this.client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(800)).build();
         this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 128);
@@ -57,6 +65,7 @@ public final class SeckillGateway implements AutoCloseable {
     public int port() { return server.getAddress().getPort(); }
 
     private boolean allow() {
+        if (rateLimiter != null) return rateLimiter.allow();
         long now = System.currentTimeMillis();
         long start = windowStart.get();
         if (now - start >= 1000) {
@@ -141,6 +150,9 @@ public final class SeckillGateway implements AutoCloseable {
         server.stop(0);
         workers.shutdownNow();
         try { workers.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        if (rateLimiter instanceof AutoCloseable c) {
+            try { c.close(); } catch (Exception ignored) { }
+        }
     }
 
     /** 离线自检入口（门禁默认）：不联网，仅校验限流窗口逻辑。 */
