@@ -238,6 +238,13 @@
 - `SeckillMysqlTest`（本机 MySQL 8.0.45 实测通过）：预扣/重复/冲突/售罄、支付/取消、**20 线程抢 5 件恰好 5 成功 15 售罄**、重启新连接状态一致、Outbox 领取/确认、对账 0 差异。
 - 门禁：`validate_kb.py` 135 示例；`run_examples.py` 135/135（有 `KB_DB_PASSWORD` 时 MySQL 示例真实通过；无口令时 SKIP 降级仍通过）。
 
+## 项目二跨进程多实例（2026-12-25）
+
+- 新增 [SeckillMultiProcessNode](../../09-projects/project-02-high-concurrency-order/code/seckill/SeckillMultiProcessNode.java)：3 个独立 JVM（18091/18092/18093）共享 MySQL `sk` + Redis。
+- 实测：`MP-FLASH nodes=3 users=30 queuing=15 soldOut=15`；同用户跨节点只产生 1 条预扣；`MP-RECONCILE {"diffs":0,"fixed":0,"manual":0,"boundary":true}`。
+- 修复两个跨进程并发真实缺陷：① `findOrInitReservation` 先 SELECT 再 INSERT 撞唯一键 → `INSERT IGNORE` + 回读；② `lockInDb` 在 REPEATABLE READ 快照下撞 `sk_orders` 唯一键 → `sk_flow` 唯一键 `INSERT IGNORE` 原子占位、占位失败方回读已建订单幂等返回；`nextSeq` 改用 `sk_seq` 自增表；单连接事务 `tx()` 加锁串行化。
+- 门禁：`validate_kb.py` 136 示例；`run_examples.py` 136/136（有/无 `KB_DB_PASSWORD` 均通过）。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据。**仍未验证**：Redis/MySQL 集群（主从、Cluster、Sentinel）压测、项目二跨进程多实例并发、多实例服务发现与健康检查。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性。**仍未验证**：Redis/MySQL 集群（主从、Cluster、Sentinel）压测、多实例服务发现与健康检查、跨进程故障切换。个人进度全 not-started/L0，仍需独立练习与原理验收。

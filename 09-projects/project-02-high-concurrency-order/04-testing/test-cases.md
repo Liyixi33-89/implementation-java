@@ -13,4 +13,6 @@
 
 **已覆盖（真实 MySQL 8.0.45，`SeckillMysqlTest`）**：预扣/重复/冲突/售罄、支付/取消、20 线程抢 5 件恰好 5 成功 15 售罄、重启新连接状态一致、Outbox 领取/确认、对账 0 差异；`MysqlSeckillStore` 条件更新 + 事务 + `FOR UPDATE SKIP LOCKED` + 1213/1205 重试。
 
-**尚未覆盖**：Redis/MySQL 集群拓扑压测、项目二跨进程多实例并发、服务发现与健康检查（planned）。
+**已覆盖（跨进程多实例，`SeckillMultiProcessNode`）**：3 个独立 JVM 共享 MySQL `sk` + Redis——30 用户跨节点抢 15 件恰好 15 成功 15 售罄；同用户跨节点只产生 1 条预扣（`QUEUING/ALREADY_JOINED` 语义）；并发后对账 0 差异。
+
+**尚未覆盖**：Redis/MySQL 集群拓扑压测、服务发现与健康检查、跨进程故障切换（planned）。

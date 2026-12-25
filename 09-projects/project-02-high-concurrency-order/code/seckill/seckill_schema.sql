@@ -1,6 +1,8 @@
 -- 项目二秒杀预扣 MySQL 8.0 物理模型（InnoDB，utf8mb4）
 -- 对应 docs/03 §3.5 表结构与唯一键；与 SeckillStorePort 语义一一对应。
 
+DROP TABLE IF EXISTS sk_audit;
+DROP TABLE IF EXISTS sk_seq;
 DROP TABLE IF EXISTS sk_reconcile;
 DROP TABLE IF EXISTS sk_audit;
 DROP TABLE IF EXISTS sk_outbox;
@@ -90,4 +92,9 @@ CREATE TABLE sk_reconcile (
 CREATE TABLE sk_audit (
     audit_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     message  VARCHAR(512) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 全局递增序列：并发连接/多进程下通过 LAST_INSERT_ID 原子取号（替代进程内 seq）
+CREATE TABLE sk_seq (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

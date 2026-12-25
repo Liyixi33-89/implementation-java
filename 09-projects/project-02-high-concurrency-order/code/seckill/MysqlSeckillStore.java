@@ -78,7 +78,14 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
              ResultSet rs = st.executeQuery(
                      "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sk_activity'")) {
             rs.next();
-            if (rs.getInt(1) > 0) { conn.commit(); return; }
+            if (rs.getInt(1) > 0) {
+                // 兼容旧库：补齐后加的序列表
+                try (Statement st2 = conn.createStatement()) {
+                    st2.execute("CREATE TABLE IF NOT EXISTS sk_seq (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                }
+                conn.commit();
+                return;
+            }
         }
         try (Statement st = conn.createStatement()) {
             for (String stmt : schemaSql.split(";")) {
@@ -93,9 +100,10 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
     public void resetData() throws SQLException {
         try (Statement st = conn.createStatement()) {
             for (String t : List.of("sk_reconcile", "sk_audit", "sk_outbox", "sk_flow",
-                    "sk_orders", "sk_reservation", "sk_activity")) {
+                    "sk_orders", "sk_reservation", "sk_activity", "sk_seq")) {
                 st.execute("DELETE FROM " + t);
             }
+            st.execute("ALTER TABLE sk_seq AUTO_INCREMENT = 1");
         }
         conn.commit();
     }
@@ -242,16 +250,13 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
     @Override
     public Reservation findOrInitReservation(long activityId, String userId, int quantity, String requestHash,
                                              long epoch, long expireAtMs) {
+        // 并发安全：INSERT IGNORE 作为原子抢占（唯一键 activity_id+user_id），
+        // 跨进程同时为同一用户初始化时只有一个插入成功，其余回读既有记录并按指纹判定冲突/复用。
         return tx("findOrInitReservation", () -> {
-            Reservation existing = findReservationByUser(activityId, userId);
-            if (existing != null) {
-                conn.commit();
-                if (!existing.requestHash.equals(requestHash)) return null;
-                return existing;
-            }
             String no = reservationNo(activityId, userId);
+            int inserted;
             try (PreparedStatement ps = conn.prepareStatement(
-                    "INSERT INTO sk_reservation(reservation_no, activity_id, user_id, quantity, request_hash, status, epoch, expire_at_ms) " +
+                    "INSERT IGNORE INTO sk_reservation(reservation_no, activity_id, user_id, quantity, request_hash, status, epoch, expire_at_ms) " +
                     "VALUES (?,?,?,?,?,'INIT',?,?)")) {
                 ps.setString(1, no);
                 ps.setLong(2, activityId);
@@ -260,11 +265,31 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
                 ps.setString(5, requestHash);
                 ps.setLong(6, epoch);
                 ps.setLong(7, expireAtMs);
-                ps.executeUpdate();
+                inserted = ps.executeUpdate();
             }
-            conn.commit();
-            return new Reservation(no, activityId, userId, quantity, requestHash, epoch, expireAtMs);
+            if (inserted == 1) {
+                conn.commit();
+                return new Reservation(no, activityId, userId, quantity, requestHash, epoch, expireAtMs);
+            }
+            conn.commit(); // 结束 INSERT IGNORE 读视图，回读既有记录
+            Reservation existing = findReservationByUser(activityId, userId);
+            if (existing == null) return null; // 极端竞态：刚被删除
+            if (!existing.requestHash.equals(requestHash)) return null; // 同键异参 → 冲突
+            return existing;
         });
+    }
+
+    private Reservation lockReservation(String no) {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT reservation_no, activity_id, user_id, quantity, request_hash, status, epoch, order_no, receipt, expire_at_ms " +
+                "FROM sk_reservation WHERE reservation_no=? FOR UPDATE")) {
+            ps.setString(1, no);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? mapReservation(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("锁定预扣失败: " + e.getMessage(), e);
+        }
     }
 
     private Reservation findReservationByUser(long activityId, String userId) {
@@ -343,12 +368,34 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
     @Override
     public String lockInDb(String reservationNo, long nowMs) {
         return tx("lockInDb", () -> {
-            Reservation r = reservation(reservationNo);
+            // 跨进程幂等：sk_flow 唯一键 (flow_type, biz_no) 做原子占位。
+            // INSERT IGNORE 成功的那一方独自扣库存建单；失败方（并发/重复）回读已建订单直接幂等返回。
+            // 这样即使 FOR UPDATE 行锁在 REPEATABLE READ 快照下失效，也不会重复扣库存或撞唯一键。
+            Reservation r = lockReservation(reservationNo);
             if (r == null) throw new IllegalStateException("预扣不存在: " + reservationNo);
-            if (hasFlow("LOCK", reservationNo)) {
-                if (r.orderNo == null) throw new IllegalStateException("流水存在但订单号缺失: " + reservationNo);
+
+            int lockFlowInserted;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT IGNORE INTO sk_flow(flow_type, biz_no, activity_id, quantity, delta_available, delta_locked, delta_sold, at_ms) " +
+                    "VALUES ('LOCK', ?, ?, ?, ?, ?, 0, ?)")) {
+                ps.setString(1, reservationNo);
+                ps.setLong(2, r.activityId);
+                ps.setInt(3, r.quantity);
+                ps.setInt(4, -r.quantity);
+                ps.setInt(5, r.quantity);
+                ps.setLong(6, nowMs);
+                lockFlowInserted = ps.executeUpdate();
+            }
+            if (lockFlowInserted == 0) {
+                // 已被（并发/之前的）锁占用：回读已有订单幂等返回
                 conn.commit();
-                return r.orderNo;
+                String existing = r.orderNo;
+                if (existing == null) {
+                    Order o = findOrderByReservation(reservationNo);
+                    if (o == null) throw new IllegalStateException("流水存在但订单号缺失: " + reservationNo);
+                    existing = o.orderNo;
+                }
+                return existing;
             }
             Activity a = requireActivity(r.activityId);
             if (a.available < r.quantity) throw new IllegalStateException("DB 可用不足: " + a.activityId);
@@ -373,7 +420,6 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
                 ps.setLong(6, r.expireAtMs == 0 ? nowMs + 60_000 : r.expireAtMs);
                 ps.executeUpdate();
             }
-            addFlow("LOCK", reservationNo, r.activityId, r.quantity, -r.quantity, r.quantity, 0, nowMs);
             try (PreparedStatement ps = conn.prepareStatement(
                     "UPDATE sk_reservation SET status='CONFIRMED', order_no=? WHERE reservation_no=? AND status IN ('RESERVED','INIT')")) {
                 ps.setString(1, orderNo);
@@ -383,6 +429,18 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
             conn.commit();
             return orderNo;
         });
+    }
+
+    private Order findOrderByReservation(String reservationNo) {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT order_no, reservation_no, activity_id, user_id, quantity, expire_at_ms, status, version FROM sk_orders WHERE reservation_no=?")) {
+            ps.setString(1, reservationNo);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? mapOrder(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("读取订单失败: " + e.getMessage(), e);
+        }
     }
 
     @Override
@@ -727,9 +785,15 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
     }
 
     private long nextSeq() throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement("SELECT COALESCE(MAX(CAST(SUBSTRING(order_no, 5) AS UNSIGNED)), 0) FROM sk_orders")) {
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) seq = (int) Math.max(seq, rs.getLong(1));
+        // 多进程/多连接并发安全：自增序列表 + 本连接 LAST_INSERT_ID（不再用 SELECT MAX）
+        try (PreparedStatement ps = conn.prepareStatement("INSERT INTO sk_seq() VALUES ()", Statement.RETURN_GENERATED_KEYS)) {
+            ps.executeUpdate();
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+                if (rs.next()) {
+                    long v = Math.max(rs.getLong(1), 1);
+                    seq = (int) Math.max(seq, v);
+                    return v;
+                }
             }
         }
         return ++seq;
@@ -776,7 +840,17 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
         T run() throws SQLException;
     }
 
+    /**
+     * 单个 JDBC Connection 不能并发使用：事务方法必须串行化（同一把锁，可重入）。
+     * 多进程实例各自持有自己的连接，互不共享该锁；跨进程并发靠数据库唯一键/条件更新/行锁保证。
+     */
     private <T> T tx(String op, Tx<T> work) {
+        synchronized (lock()) {
+            return txLocked(op, work);
+        }
+    }
+
+    private <T> T txLocked(String op, Tx<T> work) {
         int attempt = 0;
         while (true) {
             attempt++;

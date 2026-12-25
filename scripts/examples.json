@@ -122,6 +122,7 @@
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillSliceTest.java", "main": "seckill.SeckillSliceTest", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillMysqlTest.java", "main": "seckill.SeckillMysqlTest", "project": "project-02-high-concurrency-order", "jars": ["com/mysql/mysql-connector-j/8.3.0/mysql-connector-j-8.3.0.jar"]},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillHttpServer.java", "main": "seckill.SeckillHttpServer", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillMultiProcessNode.java", "main": "seckill.SeckillMultiProcessNode", "project": "project-02-high-concurrency-order", "jars": ["com/mysql/mysql-connector-j/8.3.0/mysql-connector-j-8.3.0.jar"]},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillRebuildTest.java", "main": "seckill.SeckillRebuildTest", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillBenchmarkRunner.java", "main": "seckill.SeckillBenchmarkRunner", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillRealStackBenchmark.java", "main": "seckill.SeckillRealStackBenchmark", "project": "project-02-high-concurrency-order"},
