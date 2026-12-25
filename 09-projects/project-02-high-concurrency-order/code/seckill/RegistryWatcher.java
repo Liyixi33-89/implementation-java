@@ -23,6 +23,7 @@ public final class RegistryWatcher implements AutoCloseable {
     private final AtomicInteger events = new AtomicInteger();
     private volatile boolean running;
     private volatile HttpURLConnection current;
+    private volatile java.io.InputStream currentIn;
     private Thread thread;
 
     public RegistryWatcher(String registryBase) {
@@ -47,12 +48,25 @@ public final class RegistryWatcher implements AutoCloseable {
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL(registryBase + "/registry/watch").openConnection();
                 conn.setConnectTimeout(1000);
-                conn.setReadTimeout(35_000);
+                conn.setReadTimeout(500); // 短读超时：靠 SocketTimeoutException 周期性检查 running
                 current = conn;
-                try (BufferedReader r = new BufferedReader(
-                        new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while (running && (line = r.readLine()) != null) {
+                java.io.InputStream rawIn = conn.getInputStream();
+                currentIn = rawIn;
+                StringBuilder buf = new StringBuilder();
+                byte[] chunk = new byte[512];
+                while (running) {
+                    int n;
+                    try {
+                        n = rawIn.read(chunk);
+                    } catch (java.net.SocketTimeoutException te) {
+                        continue; // 正常：无数据，回去检查 running
+                    }
+                    if (n < 0) break; // 服务端关闭
+                    buf.append(new String(chunk, 0, n, StandardCharsets.UTF_8));
+                    int nl;
+                    while ((nl = buf.indexOf("\n")) >= 0) {
+                        String line = buf.substring(0, nl).trim();
+                        buf.delete(0, nl + 1);
                         if (line.startsWith("data: ")) {
                             apply(line.substring(6));
                             backoff = 100;
@@ -63,6 +77,7 @@ public final class RegistryWatcher implements AutoCloseable {
                 // 断线：走下面的重连
             } finally {
                 current = null;
+                currentIn = null;
             }
             if (!running) break;
             reconnects.incrementAndGet();
@@ -111,13 +126,11 @@ public final class RegistryWatcher implements AutoCloseable {
     @Override
     public void close() {
         running = false;
-        HttpURLConnection c = current;
-        if (c != null) {
-            try { c.disconnect(); } catch (RuntimeException ignored) { }
-        }
+        // 不关流也不调 disconnect：chunked 流的 close() 会阻塞到服务端结束响应。
+        // 读循环设了 500ms 读超时，running=false 后最多 500ms 自行退出。
         if (thread != null) {
             thread.interrupt();
-            try { thread.join(2000); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+            try { thread.join(3000); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
         }
     }
 

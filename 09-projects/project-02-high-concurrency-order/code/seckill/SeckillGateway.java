@@ -68,8 +68,39 @@ public final class SeckillGateway implements AutoCloseable {
 
     private List<ServiceRegistry.Node> healthyNodes() {
         RegistryWatcher w = watcher;
-        if (w != null && w.hasSnapshot()) return w.healthyNodes();
+        if (w != null && w.hasSnapshot()) {
+            List<ServiceRegistry.Node> cached = w.healthyNodes();
+            if (strictConsistency) {
+                List<ServiceRegistry.Node> authoritative = registry.healthyNodes();
+                if (!sameNodes(cached, authoritative)) {
+                    // 订阅缓存与注册中心不一致（如订阅断线后未更新）：以注册中心为准，防路由到已下线节点
+                    cacheMismatches.incrementAndGet();
+                    return authoritative;
+                }
+            }
+            return cached;
+        }
         return registry.healthyNodes();
+    }
+
+    /** 严格一致性开关：开启后每次路由前校验订阅缓存与注册中心健康列表，不一致则以注册中心为准。 */
+    private volatile boolean strictConsistency;
+    private final AtomicInteger cacheMismatches = new AtomicInteger();
+
+    public void setStrictConsistency(boolean on) { this.strictConsistency = on; }
+
+    public int cacheMismatches() { return cacheMismatches.get(); }
+
+    private static boolean sameNodes(List<ServiceRegistry.Node> a, List<ServiceRegistry.Node> b) {
+        if (a.size() != b.size()) return false;
+        for (ServiceRegistry.Node x : a) {
+            boolean found = false;
+            for (ServiceRegistry.Node y : b) {
+                if (x.id.equals(y.id) && x.host.equals(y.host) && x.port == y.port) { found = true; break; }
+            }
+            if (!found) return false;
+        }
+        return true;
     }
 
     public void start() { server.start(); }
@@ -123,6 +154,25 @@ public final class SeckillGateway implements AutoCloseable {
 
     public void setRateLimitPerPath(int perSecond) { this.rateLimitPerPath = perSecond; }
 
+    /** 每业务 key（活动 id）限流阈值：热点活动单独封顶，<=0 表示不启用。 */
+    private volatile int rateLimitPerActivity;
+    // activityId -> 每秒阈值（可单独覆盖）
+    private final Map<String, Integer> activityLimits = new ConcurrentHashMap<>();
+
+    public void setRateLimitPerActivity(int perSecond) { this.rateLimitPerActivity = perSecond; }
+
+    /** 为某个活动单独设置阈值（如活动 500 限 5/秒）。 */
+    public void setActivityLimit(long activityId, int perSecond) {
+        activityLimits.put(String.valueOf(activityId), perSecond);
+    }
+
+    /** 该活动的限流阈值：activityLimits 优先，其次全活动默认 rateLimitPerActivity，<=0 表示不限流。 */
+    private int activityLimit(String activityId) {
+        Integer specific = activityLimits.get(activityId);
+        if (specific != null) return specific;
+        return rateLimitPerActivity;
+    }
+
     /** 为某个接口单独设置阈值（如 /seckill/reserve 限 5/秒）。 */
     public void setPathLimit(String path, int perSecond) {
         pathLimits.put(path, perSecond);
@@ -162,13 +212,15 @@ public final class SeckillGateway implements AutoCloseable {
             String userId = extractUserId(body);
             String clientIp = extractClientIp(ex);
             String path = normalizePath(ex.getRequestURI().getPath());
-            // 限流顺序：按接口维度 → 按用户维度 → 按 IP 维度 → 全局限流兜底
+            // 限流顺序：按接口维度 → 按活动维度 → 按用户维度 → 按 IP 维度 → 全局限流兜底
             int perPath = pathLimit(path);
             boolean perPathOk = perPath <= 0 || allow("path:" + path, perPath);
+            int perActivity = activityId == null ? 0 : activityLimit(activityId);
+            boolean perActivityOk = perActivity <= 0 || allow("act:" + activityId, perActivity);
             boolean perUserOk = userId == null || userId.isEmpty() || allow(userId);
             boolean perIpOk = rateLimitPerIp <= 0 || clientIp == null
                     || allow("ip:" + clientIp, rateLimitPerIp);
-            if (!perPathOk || !perUserOk || !perIpOk || !allow()) {
+            if (!perPathOk || !perActivityOk || !perUserOk || !perIpOk || !allow()) {
                 totalRateLimited.incrementAndGet();
                 send(ex, 429, "{\"code\":\"RATE_LIMITED\",\"layer\":\"gateway\"}");
                 return;
@@ -221,7 +273,8 @@ public final class SeckillGateway implements AutoCloseable {
             first = false;
         }
         sb.append("},\"rateLimited\":").append(totalRateLimited.get())
-                .append(",\"failovers\":").append(totalFailovers.get()).append('}');
+                .append(",\"failovers\":").append(totalFailovers.get())
+                .append(",\"cacheMismatches\":").append(cacheMismatches.get()).append('}');
         send(ex, 200, sb.toString());
     }
 

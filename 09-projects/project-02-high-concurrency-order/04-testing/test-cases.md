@@ -33,4 +33,6 @@
 
 **已覆盖（按接口限流）**：`GatewayPerPathRateLimitDemo`（`/seckill/reserve` 限 3/秒：不同用户+IP 8 次 → 3 通过 5 拒绝；带 `?query` 与尾斜杠归一化后同桶 429；1.2s 后恢复）。
 
-**尚未覆盖**：限流桶按业务 key（活动 id）维度、订阅缓存与注册中心健康状态强制一致性校验（planned）。
+**已覆盖（按活动限流 + 缓存严格一致性）**：`GatewayActivityLimitAndConsistencyDemo`（活动 500 限 2/秒 → 4 次 2 通过 2 拒绝、活动 501 同期 4 次全通过；`setStrictConsistency(true)` 时缓存过期(2) vs 注册中心(1) 以注册中心为准并计入 `cacheMismatches`）。
+
+**尚未覆盖**：限流桶按任意业务 key 配置化（planned）。

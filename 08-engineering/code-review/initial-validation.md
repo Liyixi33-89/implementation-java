@@ -314,6 +314,14 @@
 - `run_examples.py` 支持 `timeout_seconds`（`RedisFailoverDemo` 设 120s）：此前该示例在门禁 30s 超时被强杀且子进程 redis-server 残留占端口，导致下一次运行 SKIP；已清理残留并重跑真实通过（`FAILOVER new master=127.0.0.1:6381`）。
 - 门禁：`validate_kb.py` 160 示例；`run_examples.py` 160/160。
 
+## 按活动限流与缓存严格一致性（2026-12-25）
+
+- `SeckillGateway.setRateLimitPerActivity(n)` + `setActivityLimit(activityId, n)`；限流顺序：接口 → 活动 → 用户 → IP → 全局。
+- `setStrictConsistency(true)`：路由前比对订阅缓存与注册中心健康列表，不一致以注册中心为准并计入 `cacheMismatches`（`/gateway/stats` 输出）。
+- `GatewayActivityLimitAndConsistencyDemo` 实测：`ACTIVITY-LIMIT 500 -> ok=2 limited=2 | 501 ok=4`；`CONSISTENCY strict=off cacheMismatches=0` → `strict=on cacheMismatches=3`。
+- 修一处阻塞：`RegistryWatcher.close()` 调 `HttpURLConnection.disconnect()` / `InputStream.close()` 在 chunked 流上阻塞到服务端结束响应（把 1.8s 用例拖到 31s 触发门禁 30s 超时）→ 改为 500ms 短读超时循环 + `running` 标志；`ServiceRegistry.close()` 也加 `closed` 标志唤醒 watch 等待。
+- 门禁：`validate_kb.py` 161 示例；`run_examples.py` 161/161。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送、网关订阅缓存与断线重连、按 IP 维度限流、按接口维度限流（路径归一化）。**仍未验证**：限流桶按业务 key（活动 id）维度、订阅缓存与注册中心健康状态强制一致性校验。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送、网关订阅缓存与断线重连、按 IP 维度限流、按接口维度限流（路径归一化）、按活动 id 维度限流、订阅缓存与注册中心严格一致性校验。**仍未验证**：限流桶按任意业务 key 配置化。个人进度全 not-started/L0，仍需独立练习与原理验收。

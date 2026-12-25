@@ -340,7 +340,7 @@ public final class ServiceRegistry implements AutoCloseable {
             java.io.OutputStream out = ex.getResponseBody();
             sendEvent(out, "{\"type\":\"SNAPSHOT\",\"nodes\":[" + nodesJson() + "]}");
             long deadline = System.currentTimeMillis() + 30_000;
-            while (System.currentTimeMillis() < deadline) {
+            while (!closed && System.currentTimeMillis() < deadline) {
                 String event = q.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS);
                 if (event != null) sendEvent(out, event);
             }
@@ -359,9 +359,14 @@ public final class ServiceRegistry implements AutoCloseable {
         out.flush();
     }
 
+    /** close 标志：让 /registry/watch 的阻塞队列等待提前返回，避免 server.stop 卡到 watch 超时。 */
+    private volatile boolean closed;
+
     @Override
     public void close() {
+        closed = true;
         healthChecker.shutdownNow();
+        for (java.util.concurrent.BlockingQueue<String> q : watchers) q.offer(""); // 唤醒 poll
         server.stop(0);
         workers.shutdownNow();
         try { workers.awaitTermination(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
