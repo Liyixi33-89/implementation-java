@@ -14,6 +14,11 @@ public interface RateLimiter {
         return allow();
     }
 
+    /** 按维度限流并指定该维度的阈值（每接口/每 IP 等各自阈值）。默认退化为 allow(key)。 */
+    default boolean allow(String key, int limitPerSecond) {
+        return allow(key);
+    }
+
     /** 门禁入口：接口契约自检。 */
     static void main(String[] args) {
         RateLimiter always = () -> true;

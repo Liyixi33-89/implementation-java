@@ -59,7 +59,8 @@ def main() -> int:
             run(['javac', '--release', str(manifest['jdk_release']), '-encoding', 'UTF-8',
                  '-cp', cp, '-d', str(output), str(ROOT / example['path'])],
                 timeout=60 if is_third_party else 30)
-            result = run(['java', '-cp', cp, example['main']], timeout=90 if is_third_party else 30)
+            run_timeout = int(example.get('timeout_seconds', 90 if is_third_party else 30))
+            result = run(['java', '-cp', cp, example['main']], timeout=run_timeout)
             if f'PASS {example["main"]}:' not in result.stdout:
                 raise RuntimeError(f'Missing PASS marker: {example["main"]}')
             print(result.stdout.strip())

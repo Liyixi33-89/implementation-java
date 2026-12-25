@@ -31,4 +31,6 @@
 
 **已覆盖（订阅缓存 + 重连 + 按 IP 限流）**：`GatewaySubscribeAndIpLimitDemo`（网关凭 SSE 订阅缓存路由、注册 C 推进入缓存 2→3、注册中心关闭后 watcher 重连 +1、同 IP 4 次 2 通过 2 个 429 而换 IP 放行）。
 
-**尚未覆盖**：按接口维度限流（planned）。
+**已覆盖（按接口限流）**：`GatewayPerPathRateLimitDemo`（`/seckill/reserve` 限 3/秒：不同用户+IP 8 次 → 3 通过 5 拒绝；带 `?query` 与尾斜杠归一化后同桶 429；1.2s 后恢复）。
+
+**尚未覆盖**：限流桶按业务 key（活动 id）维度、订阅缓存与注册中心健康状态强制一致性校验（planned）。

@@ -63,20 +63,27 @@ public final class RedisTokenBucketRateLimiter implements RateLimiter, AutoClose
 
     @Override
     public synchronized boolean allow() {
-        return allowBucket(key);
+        return allowBucket(key, limitPerSecond);
     }
 
     /** 按维度限流：key 为非空值时用 `key:值` 作为独立桶（如每用户一个桶），否则用全局桶。 */
     @Override
     public synchronized boolean allow(String dimension) {
-        if (dimension == null || dimension.isEmpty()) return allowBucket(key);
-        return allowBucket(key + ":" + dimension);
+        if (dimension == null || dimension.isEmpty()) return allowBucket(key, limitPerSecond);
+        return allowBucket(key + ":" + dimension, limitPerSecond);
     }
 
-    private boolean allowBucket(String bucketKey) {
+    /** 按维度限流并指定该维度阈值（如按接口/按 IP 各自阈值，跨网关实例共享同一桶）。 */
+    @Override
+    public synchronized boolean allow(String dimension, int limitForDimension) {
+        if (dimension == null || dimension.isEmpty()) return allowBucket(key, limitForDimension);
+        return allowBucket(key + ":" + dimension, limitForDimension);
+    }
+
+    private boolean allowBucket(String bucketKey, int limit) {
         try {
             Object r = command("EVAL", TOKEN_BUCKET_LUA, "1", bucketKey,
-                    String.valueOf(limitPerSecond), String.valueOf(System.currentTimeMillis()));
+                    String.valueOf(limit), String.valueOf(System.currentTimeMillis()));
             return r instanceof Long l && l == 1L;
         } catch (RuntimeException e) {
             // 限流器后端不可用时选择「放行」并记录：限流是保护手段，不应成为可用性单点

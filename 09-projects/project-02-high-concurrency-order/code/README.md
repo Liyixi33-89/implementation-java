@@ -38,6 +38,7 @@
 | 变更推送 | [RegistryWatchDemo.java](seckill/RegistryWatchDemo.java) | `GET /registry/watch` SSE：首帧 SNAPSHOT → 注册推 REGISTER → 摘除推 HEALTH（nodes 不含 A）→ 下线推 DEREGISTER，全程不轮询 |
 | 订阅客户端 | [RegistryWatcher.java](seckill/RegistryWatcher.java) | 网关侧 SSE 订阅 + 本地节点缓存 + 断线自动重连（退避 100ms→2s，记录重连次数） |
 | 订阅缓存/重连/IP 限流 | [GatewaySubscribeAndIpLimitDemo.java](seckill/GatewaySubscribeAndIpLimitDemo.java) | 网关凭订阅缓存路由；注册 C 经 SSE 进缓存（2→3）；注册中心关闭后 watcher 重连次数 +1；同 IP 4 次 2 通过 2 个 429，换 IP 放行 |
+| 按接口限流 | [GatewayPerPathRateLimitDemo.java](seckill/GatewayPerPathRateLimitDemo.java) | `/seckill/reserve` 限 3/秒：8 次（不同用户+IP）→ 3 通过 5 拒绝；`?query` 与尾斜杠归一化后同桶（429）；1.2s 后恢复 |
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
@@ -230,6 +231,13 @@ java -cp "$d;$jar" seckill.RegistryMysqlPersistDemo
 - `SeckillGateway.setRateLimitPerIp(n)`：按 IP 维度限流（`X-Forwarded-For` 优先，否则 remote address；`allow("ip:"+ip, n)` 各自阈值）；≤0 表示关闭，保持旧行为。
 - 实测（`GatewaySubscribeAndIpLimitDemo`）：`WATCHER snapshot nodes=2` → 网关凭缓存路由 200 → 注册 C 后缓存 3 → 注册中心关闭后重连次数 +1 → `IP-LIMIT 10.0.0.1 ok=2 limited=2 | 10.0.0.2 allowed`。
 
+## 按接口维度限流
+
+- `SeckillGateway.setRateLimitPerPath(n)`（全接口默认）+ `setPathLimit(path, n)`（单接口阈值）。
+- 路径归一化：去 query 与尾斜杠（`/seckill/reserve?x=1`、`/seckill/reserve/` 与 `/seckill/reserve` 同桶），防绕过。
+- 限流顺序：按接口维度 → 按用户维度 → 按 IP 维度 → 全局限流兜底；`RateLimiter.allow(key, limit)` 支持每维度独立阈值（Redis 令牌桶按该阈值建桶，跨实例共享）。
+- 实测（`GatewayPerPathRateLimitDemo`）：`PATH-LIMIT /seckill/reserve ok=3 limited=5` → `PATH-NORMALIZE query/slash same bucket -> 429` → `PATH-REPLENISHED after 1.2s ok=3`。
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**、**网关多实例高可用与注册中心快照持久化**、**网关跨实例共享限流（Redis 令牌桶）**、**注册中心 MySQL 持久化**、**网关按用户粒度限流**、**注册中心 SSE 变更推送**、**网关订阅缓存 + 断线重连**、**按 IP 维度限流**。**未实现**：按接口维度限流、订阅缓存与限流桶的一致性校验（当前靠各自实现保证）。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**、**网关多实例高可用与注册中心快照持久化**、**网关跨实例共享限流（Redis 令牌桶）**、**注册中心 MySQL 持久化**、**网关按用户粒度限流**、**注册中心 SSE 变更推送**、**网关订阅缓存 + 断线重连**、**按 IP 维度限流**、**按接口维度限流（含路径归一化）**。**未实现**：限流桶按业务 key（如活动 id）维度、订阅缓存与注册中心健康状态的强制一致性校验。

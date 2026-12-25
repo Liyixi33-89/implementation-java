@@ -99,7 +99,7 @@ public final class SeckillGateway implements AutoCloseable {
 
     private boolean allow(String key, int limitPerSecond) {
         if (key == null || key.isEmpty()) return true;
-        if (rateLimiter != null && limitPerSecond == rateLimitPerSecond) return rateLimiter.allow(key);
+        if (rateLimiter != null) return rateLimiter.allow(key, limitPerSecond);
         long now = System.currentTimeMillis();
         long[] w = userWindows.computeIfAbsent(key, k -> new long[]{now, 0});
         synchronized (w) {
@@ -115,6 +115,35 @@ public final class SeckillGateway implements AutoCloseable {
     private volatile int rateLimitPerIp;
 
     public void setRateLimitPerIp(int perSecond) { this.rateLimitPerIp = perSecond; }
+
+    /** 每接口限流阈值（按 path 分桶，<=0 表示不启用）。 */
+    private volatile int rateLimitPerPath;
+    // path -> 每秒阈值（可单独覆盖，未覆盖用 rateLimitPerPath）
+    private final Map<String, Integer> pathLimits = new ConcurrentHashMap<>();
+
+    public void setRateLimitPerPath(int perSecond) { this.rateLimitPerPath = perSecond; }
+
+    /** 为某个接口单独设置阈值（如 /seckill/reserve 限 5/秒）。 */
+    public void setPathLimit(String path, int perSecond) {
+        pathLimits.put(path, perSecond);
+    }
+
+    /** 当前路径的限流阈值：pathLimits 优先，其次全接口默认 rateLimitPerPath，<=0 表示不限流。 */
+    private int pathLimit(String path) {
+        Integer specific = pathLimits.get(path);
+        if (specific != null) return specific;
+        return rateLimitPerPath;
+    }
+
+    /** 路径归一化：去掉 query 与尾斜杠，避免 /a?x=1 绕过限流。 */
+    private static String normalizePath(String rawPath) {
+        if (rawPath == null) return "/";
+        String p = rawPath;
+        int q = p.indexOf('?');
+        if (q >= 0) p = p.substring(0, q);
+        while (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
+        return p;
+    }
 
     private static String extractClientIp(HttpExchange ex) {
         String forwarded = ex.getRequestHeaders().getFirst("X-Forwarded-For");
@@ -132,11 +161,14 @@ public final class SeckillGateway implements AutoCloseable {
             String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String userId = extractUserId(body);
             String clientIp = extractClientIp(ex);
-            // 先按用户独立桶限流（每用户限流），再按 IP 维度限流，最后兜底全局限流（防总量打爆后端）
+            String path = normalizePath(ex.getRequestURI().getPath());
+            // 限流顺序：按接口维度 → 按用户维度 → 按 IP 维度 → 全局限流兜底
+            int perPath = pathLimit(path);
+            boolean perPathOk = perPath <= 0 || allow("path:" + path, perPath);
             boolean perUserOk = userId == null || userId.isEmpty() || allow(userId);
             boolean perIpOk = rateLimitPerIp <= 0 || clientIp == null
                     || allow("ip:" + clientIp, rateLimitPerIp);
-            if (!perUserOk || !perIpOk || !allow()) {
+            if (!perPathOk || !perUserOk || !perIpOk || !allow()) {
                 totalRateLimited.incrementAndGet();
                 send(ex, 429, "{\"code\":\"RATE_LIMITED\",\"layer\":\"gateway\"}");
                 return;
