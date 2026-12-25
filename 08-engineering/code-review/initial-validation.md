@@ -267,6 +267,13 @@
 - 顺带修复既有 `ThreadBasicsDemo` 偶发竞态：`countDown()` 后线程可能尚未进入 `await`，直接断言 `TIMED_WAITING` 会失败 → 改为先自旋等到该状态再断言。
 - 门禁：`validate_kb.py` 144 示例；`run_examples.py` 144/144（服务发现与故障切换在门禁中真实执行）。
 
+## 注册中心高可用与网关集成（2026-12-25）
+
+- `ServiceRegistry` 扩展：`setPeers` 对等同步（注册/下线异步转发，带 `X-Registry-Sync: 1` 头让对等端只写本地防环路）、`GET /registry/all`（含 DOWN 状态全量视图）。
+- 新增 `RegistryHaDemo`：实测 `SYNC A via R1 -> R2 ok`、`SYNC B via R2 -> R1 ok`、`/registry/all` 两侧一致、`HA after R1 down: healthy=2 requests ok=4/4`、`AFTER-DEREGISTER nodes(R2)=[A]`。
+- 新增 `SeckillGateway` + `GatewayDemo`：网关从 ServiceRegistry 轮询健康节点转发、后端失败换节点重试、网关层限流 429、`/gateway/stats`。实测：`GW-ROUTE {"routed":{"A":3,"B":3}}` → 杀 A 后 `{"routed":{"A":3,"B":7}}` → 限流 `ok=3 limited=5`。
+- 门禁：`validate_kb.py` 147 示例；`run_examples.py` 147/147。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照。**仍未验证**：注册中心高可用（多注册中心实例）、网关层集成。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）。**仍未验证**：网关高可用（多网关实例）、注册中心持久化存储。个人进度全 not-started/L0，仍需独立练习与原理验收。

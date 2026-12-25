@@ -21,4 +21,6 @@
 
 **已覆盖（服务发现与拓扑吞吐）**：`ServiceRegistry` + `ServiceDiscoveryDemo`（注册 2 节点 → 杀 A → 健康探活连续失败摘除 → 只路由健康节点 10/10 成功 → 重启恢复 → 主动下线）；`ClusterStockStore` 槽位 CRC16 与真实 `CLUSTER KEYSLOT` 一致（8000）；`TopologyThroughputDemo` 单机 3333 req/s（P50 1.62ms）vs Cluster 2778 req/s（P50 2.04ms）。
 
-**尚未覆盖**：注册中心高可用（多注册中心实例）、网关层集成（planned）。
+**已覆盖（注册中心高可用 + 网关）**：`RegistryHaDemo`（2 注册中心互设 peers 双向同步、R1 停机后从 R2 仍可发现并请求 4/4 成功、下线传播、`/registry/all` 两侧一致无环路）；`GatewayDemo`（网关轮询路由 A3/B3、杀 A 后全走 B、网关限流 3/秒 时 3 成功 5 个 429）。
+
+**尚未覆盖**：网关高可用（多网关实例）、注册中心持久化存储（planned）。

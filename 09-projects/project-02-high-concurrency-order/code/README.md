@@ -26,6 +26,9 @@
 | 服务发现验证 | [ServiceDiscoveryDemo.java](seckill/ServiceDiscoveryDemo.java) | 2 节点注册 → 杀 A → 自动摘除只剩 B → 只打健康节点 10/10 成功 → A 重启恢复 2 节点 → B 主动下线 |
 | Cluster 客户端 | [ClusterStockStore.java](seckill/ClusterStockStore.java) | 按 hash tag 槽位路由 + MOVED 重定向 + CRC16 槽位计算（与真实 `CLUSTER KEYSLOT` 一致，实测 8000） |
 | 拓扑吞吐压测 | [TopologyThroughputDemo.java](seckill/TopologyThroughputDemo.java) | 单机 Redis vs Redis Cluster 同负载对照（req/s、created/s、P50/P95/P99） |
+| 注册中心高可用 | [RegistryHaDemo.java](seckill/RegistryHaDemo.java) | 2 个 ServiceRegistry 互设 peers 双向同步（带 `X-Registry-Sync` 头防环路）；R1 关闭后从 R2 仍可发现并请求 4/4 成功；下线同步传播 |
+| 秒杀网关 | [SeckillGateway.java](seckill/SeckillGateway.java) | 统一入口 + 从 ServiceRegistry 轮询健康节点 + 后端失败换节点重试 + 网关闭环限流 429 + `/gateway/stats` |
+| 网关集成验证 | [GatewayDemo.java](seckill/GatewayDemo.java) | 轮询路由 A3/B3 → 杀 A 后全走 B → 限流 3/秒 时 3 成功 5 个 429 |
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
@@ -173,6 +176,17 @@ java -cp $d seckill.TopologyThroughputDemo --cluster=127.0.0.1:7001,127.0.0.1:70
 | standalone (6379) | 200 | 0 | 60ms | 3333.3 | 1.62ms | 3.22ms | 17.45ms |
 | cluster (7001-7003) | 200 | 0 | 72ms | 2777.8 | 2.04ms | 4.39ms | 18.95ms |
 
+## 注册中心高可用与网关
+
+```powershell
+java -cp $d seckill.RegistryHaDemo   # 注册中心双向同步 + R1 停机仍可发现
+java -cp $d seckill.GatewayDemo      # 网关路由/摘除/限流
+```
+
+实测：
+- `RegistryHaDemo`：`SYNC A via R1 -> R2 ok`、`SYNC B via R2 -> R1 ok`、`HA after R1 down: healthy=2 requests ok=4/4`、`AFTER-DEREGISTER nodes(R2)=[A]`（`/registry/all` 两侧视图一致，无同步环路）
+- `GatewayDemo`：`GW-ROUTE stats={"routed":{"A":3,"B":3}}` → 杀 A 后 `{"routed":{"A":3,"B":7}}` → 限流 `ok=3 limited=5`
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**；**未实现**：注册中心高可用（多实例注册中心）、网关层集成。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**；**未实现**：网关高可用（多网关实例）、注册中心持久化存储。

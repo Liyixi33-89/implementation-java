@@ -62,6 +62,8 @@ public final class ServiceRegistry implements AutoCloseable {
     private final Map<String, Node> nodes = new ConcurrentHashMap<>();
     private final int failureThreshold;
     private volatile long probeIntervalMs = 300;
+    /** 对等注册中心地址（如 http://127.0.0.1:8081）用于注册/下线同步，实现注册中心多实例高可用。 */
+    private volatile String[] peers = new String[0];
 
     public ServiceRegistry(int port) throws IOException {
         this(port, 1);
@@ -76,12 +78,20 @@ public final class ServiceRegistry implements AutoCloseable {
         this.server.createContext("/registry/heartbeat", this::handleHeartbeat);
         this.server.createContext("/registry/deregister", this::handleDeregister);
         this.server.createContext("/registry/nodes", this::handleNodes);
+        this.server.createContext("/registry/all", this::handleAll);
         this.healthChecker = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "registry-health-checker");
             t.setDaemon(true);
             return t;
         });
     }
+
+    /** 设置对等注册中心（注册/下线时异步转发，失败忽略——对等中心不可用不影响本地）。 */
+    public void setPeers(String... peerBases) {
+        this.peers = peerBases == null ? new String[0] : peerBases;
+    }
+
+    public String[] peers() { return peers; }
 
     public void start() {
         server.start();
@@ -103,9 +113,54 @@ public final class ServiceRegistry implements AutoCloseable {
 
     public void register(String id, String host, int port) {
         nodes.put(id, new Node(id, host, port));
+        syncToPeers("/registry/register", "{\"id\":\"" + esc(id) + "\",\"host\":\"" + esc(host)
+                + "\",\"port\":" + port + "}");
     }
 
-    public void deregister(String id) { nodes.remove(id); }
+    public void deregister(String id) {
+        nodes.remove(id);
+        syncToPeers("/registry/deregister", "{\"id\":\"" + esc(id) + "\"}");
+    }
+
+    /** 仅写本地（对等中心同步过来的请求用，避免 A↔B 互相转发形成环路）。 */
+    private void putLocal(String id, String host, int port) {
+        nodes.put(id, new Node(id, host, port));
+    }
+
+    private void removeLocal(String id) { nodes.remove(id); }
+
+    /** 注册/下线同步到对等注册中心；对等不可用不阻塞本地（高可用：写本地成功即可）。 */
+    private void syncToPeers(String path, String payload) {
+        String[] targets = peers;
+        if (targets.length == 0) return;
+        for (String base : targets) {
+            try {
+                HttpClient c = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(400)).build();
+                c.send(HttpRequest.newBuilder(URI.create(base + path))
+                                .header("X-Registry-Sync", "1")
+                                .timeout(Duration.ofMillis(800))
+                                .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8)).build(),
+                        HttpResponse.BodyHandlers.discarding());
+            } catch (Exception ignored) {
+                // 对等中心不可用：本地已成功，不做回滚（最终一致）
+            }
+        }
+    }
+
+    /** 全量节点（含 DOWN 状态），供对账/诊断；/registry/nodes 只返回健康节点。 */
+    private void handleAll(HttpExchange ex) throws IOException {
+        StringBuilder sb = new StringBuilder("[");
+        List<Node> all = new ArrayList<>(nodes.values());
+        all.sort((a, b) -> a.id.compareTo(b.id));
+        for (int i = 0; i < all.size(); i++) {
+            Node n = all.get(i);
+            if (i > 0) sb.append(',');
+            sb.append("{\"id\":\"").append(esc(n.id)).append("\",\"host\":\"").append(esc(n.host))
+                    .append("\",\"port\":").append(n.port).append(",\"healthy\":").append(n.healthy).append('}');
+        }
+        sb.append(']');
+        send(ex, 200, sb.toString());
+    }
 
     private void handleRegister(HttpExchange ex) throws IOException {
         try {
@@ -114,7 +169,8 @@ public final class ServiceRegistry implements AutoCloseable {
             String host = f.getOrDefault("host", "127.0.0.1");
             int port = parseInt(f.get("port"), 0);
             if (id == null || id.isBlank() || port <= 0) { send(ex, 400, "{\"code\":\"VALIDATION_ERROR\"}"); return; }
-            register(id, host, port);
+            boolean synced = "1".equals(ex.getRequestHeaders().getFirst("X-Registry-Sync"));
+            if (synced) putLocal(id, host, port); else register(id, host, port);
             send(ex, 200, "{\"id\":\"" + esc(id) + "\",\"registered\":true}");
         } catch (RuntimeException e) {
             send(ex, 500, "{\"code\":\"INTERNAL_ERROR\"}");
@@ -135,7 +191,8 @@ public final class ServiceRegistry implements AutoCloseable {
         Map<String, String> f = parseFlatJson(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         String id = f.get("id");
         if (id == null) { send(ex, 400, "{\"code\":\"VALIDATION_ERROR\"}"); return; }
-        deregister(id);
+        boolean synced = "1".equals(ex.getRequestHeaders().getFirst("X-Registry-Sync"));
+        if (synced) removeLocal(id); else deregister(id);
         send(ex, 200, "{\"id\":\"" + esc(id) + "\",\"deregistered\":true}");
     }
 
