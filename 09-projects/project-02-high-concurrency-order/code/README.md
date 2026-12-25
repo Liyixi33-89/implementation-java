@@ -29,6 +29,7 @@
 | 注册中心高可用 | [RegistryHaDemo.java](seckill/RegistryHaDemo.java) | 2 个 ServiceRegistry 互设 peers 双向同步（带 `X-Registry-Sync` 头防环路）；R1 关闭后从 R2 仍可发现并请求 4/4 成功；下线同步传播 |
 | 秒杀网关 | [SeckillGateway.java](seckill/SeckillGateway.java) | 统一入口 + 从 ServiceRegistry 轮询健康节点 + 后端失败换节点重试 + 网关闭环限流 429 + `/gateway/stats` |
 | 网关集成验证 | [GatewayDemo.java](seckill/GatewayDemo.java) | 轮询路由 A3/B3 → 杀 A 后全走 B → 限流 3/秒 时 3 成功 5 个 429 |
+| 网关高可用 + 快照 | [GatewayHaDemo.java](seckill/GatewayHaDemo.java) | 2 个无状态网关实例都转发（gw1/gw2 各 A2/B2）；GW1 关闭后 GW2 仍 4/4 成功；注册中心快照文件在重启后恢复 A/B 节点 |
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
@@ -187,6 +188,12 @@ java -cp $d seckill.GatewayDemo      # 网关路由/摘除/限流
 - `RegistryHaDemo`：`SYNC A via R1 -> R2 ok`、`SYNC B via R2 -> R1 ok`、`HA after R1 down: healthy=2 requests ok=4/4`、`AFTER-DEREGISTER nodes(R2)=[A]`（`/registry/all` 两侧视图一致，无同步环路）
 - `GatewayDemo`：`GW-ROUTE stats={"routed":{"A":3,"B":3}}` → 杀 A 后 `{"routed":{"A":3,"B":7}}` → 限流 `ok=3 limited=5`
 
+## 网关高可用与注册中心快照
+
+- `ServiceRegistry.setSnapshotFile(path)`：节点注册/下线写快照文件，构造时自动加载（注册中心重启不丢服务列表，避免全量服务发现空窗）。
+- 多网关实例：网关无状态（限流窗口在实例本地，计数按实例独立），客户端在多个网关间轮询；单网关挂掉不影响。
+- `GatewayHaDemo` 实测：`GW-HA gw1={"routed":{"A":2,"B":2}} gw2={"routed":{"A":2,"B":2}}` → `GW1 down: gw2 4/4 ok` → `REGISTRY-SNAPSHOT restored nodes=[A, B]`。
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**；**未实现**：网关高可用（多网关实例）、注册中心持久化存储。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**、**网关多实例高可用与注册中心快照持久化**；**未实现**：网关限流跨实例共享（Redis 令牌桶）、注册中心持久化到 MySQL。

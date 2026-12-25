@@ -274,6 +274,13 @@
 - 新增 `SeckillGateway` + `GatewayDemo`：网关从 ServiceRegistry 轮询健康节点转发、后端失败换节点重试、网关层限流 429、`/gateway/stats`。实测：`GW-ROUTE {"routed":{"A":3,"B":3}}` → 杀 A 后 `{"routed":{"A":3,"B":7}}` → 限流 `ok=3 limited=5`。
 - 门禁：`validate_kb.py` 147 示例；`run_examples.py` 147/147。
 
+## 网关高可用与注册中心快照（2026-12-25）
+
+- `ServiceRegistry` 增加 `setSnapshotFile(path)`：节点注册/下线写快照，构造时自动加载（注册中心重启不丢节点）。
+- 新增 `GatewayHaDemo`：2 个无状态网关实例 + 2 个秒杀节点 + 1 个注册中心。实测 `GW-HA gw1={"routed":{"A":2,"B":2}} gw2={"routed":{"A":2,"B":2}}`、`GW1 down: gw2 requests ok=4/4`、`REGISTRY-SNAPSHOT restored nodes=[A, B]`。
+- 说明：网关限流窗口在实例本地，多网关实例下为"每实例独立计数"，跨实例共享限流（Redis 令牌桶）未做。
+- 门禁：`validate_kb.py` 148 示例；`run_examples.py` 148/148。
+
 ## 不证明什么
 
-上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）。**仍未验证**：网关高可用（多网关实例）、注册中心持久化存储。个人进度全 not-started/L0，仍需独立练习与原理验收。
+上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用与注册中心快照持久化。**仍未验证**：网关限流跨实例共享、注册中心持久化到 MySQL。个人进度全 not-started/L0，仍需独立练习与原理验收。

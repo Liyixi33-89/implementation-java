@@ -64,6 +64,8 @@ public final class ServiceRegistry implements AutoCloseable {
     private volatile long probeIntervalMs = 300;
     /** 对等注册中心地址（如 http://127.0.0.1:8081）用于注册/下线同步，实现注册中心多实例高可用。 */
     private volatile String[] peers = new String[0];
+    /** 可选：节点快照文件（注册中心重启后不丢节点，避免全量服务发现空窗）。 */
+    private volatile java.nio.file.Path snapshotFile;
 
     public ServiceRegistry(int port) throws IOException {
         this(port, 1);
@@ -84,6 +86,38 @@ public final class ServiceRegistry implements AutoCloseable {
             t.setDaemon(true);
             return t;
         });
+    }
+
+    /** 节点快照持久化：注册/下线后写盘；构造时若文件存在则加载（注册中心重启恢复服务列表）。 */
+    public void setSnapshotFile(java.nio.file.Path file) {
+        this.snapshotFile = file;
+        loadSnapshot();
+    }
+
+    private synchronized void saveSnapshot() {
+        java.nio.file.Path f = snapshotFile;
+        if (f == null) return;
+        try {
+            if (f.getParent() != null) java.nio.file.Files.createDirectories(f.getParent());
+            StringBuilder sb = new StringBuilder();
+            for (Node n : nodes.values()) sb.append(n.id).append('\t').append(n.host).append('\t').append(n.port).append('\n');
+            java.nio.file.Files.writeString(f, sb.toString());
+        } catch (java.io.IOException ignored) {
+            // 快照写失败不影响内存服务发现（仅记录不到磁盘）
+        }
+    }
+
+    private synchronized void loadSnapshot() {
+        java.nio.file.Path f = snapshotFile;
+        if (f == null || !java.nio.file.Files.exists(f)) return;
+        try {
+            for (String line : java.nio.file.Files.readAllLines(f)) {
+                if (line.isBlank()) continue;
+                String[] p = line.split("\t");
+                if (p.length == 3) nodes.putIfAbsent(p[0], new Node(p[0], p[1], Integer.parseInt(p[2])));
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     /** 设置对等注册中心（注册/下线时异步转发，失败忽略——对等中心不可用不影响本地）。 */
@@ -113,21 +147,27 @@ public final class ServiceRegistry implements AutoCloseable {
 
     public void register(String id, String host, int port) {
         nodes.put(id, new Node(id, host, port));
+        saveSnapshot();
         syncToPeers("/registry/register", "{\"id\":\"" + esc(id) + "\",\"host\":\"" + esc(host)
                 + "\",\"port\":" + port + "}");
     }
 
     public void deregister(String id) {
         nodes.remove(id);
+        saveSnapshot();
         syncToPeers("/registry/deregister", "{\"id\":\"" + esc(id) + "\"}");
     }
 
     /** 仅写本地（对等中心同步过来的请求用，避免 A↔B 互相转发形成环路）。 */
     private void putLocal(String id, String host, int port) {
         nodes.put(id, new Node(id, host, port));
+        saveSnapshot();
     }
 
-    private void removeLocal(String id) { nodes.remove(id); }
+    private void removeLocal(String id) {
+        nodes.remove(id);
+        saveSnapshot();
+    }
 
     /** 注册/下线同步到对等注册中心；对等不可用不阻塞本地（高可用：写本地成功即可）。 */
     private void syncToPeers(String path, String payload) {

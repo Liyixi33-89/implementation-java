@@ -127,6 +127,7 @@
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/RegistryHaDemo.java", "main": "seckill.RegistryHaDemo", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillGateway.java", "main": "seckill.SeckillGateway", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/GatewayDemo.java", "main": "seckill.GatewayDemo", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/GatewayHaDemo.java", "main": "seckill.GatewayHaDemo", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/ServiceDiscoveryDemo.java", "main": "seckill.ServiceDiscoveryDemo", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillMultiProcessNode.java", "main": "seckill.SeckillMultiProcessNode", "project": "project-02-high-concurrency-order", "jars": ["com/mysql/mysql-connector-j/8.3.0/mysql-connector-j-8.3.0.jar"]},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/SeckillRebuildTest.java", "main": "seckill.SeckillRebuildTest", "project": "project-02-high-concurrency-order"},
