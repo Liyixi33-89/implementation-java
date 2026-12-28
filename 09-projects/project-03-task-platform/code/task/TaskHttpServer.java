@@ -41,11 +41,12 @@ public final class TaskHttpServer implements AutoCloseable {
     private static final Pattern STRING_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*\"([^\"]*)\"");
     private static final Pattern INT_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*(-?\\d+)");
 
-    private final TaskScheduler scheduler;
+    private final TaskSchedulerApi scheduler;
     private final HttpServer server;
     private final ExecutorService workers;
 
-    public TaskHttpServer(TaskScheduler scheduler, int port, int maxThreads, int queueCapacity) throws IOException {
+    /** scheduler 为端口类型：WAL 替身或真实 MySQL 实现都可直接接入 HTTP 管理端。 */
+    public TaskHttpServer(TaskSchedulerApi scheduler, int port, int maxThreads, int queueCapacity) throws IOException {
         this.scheduler = scheduler;
         this.workers = new ThreadPoolExecutor(Math.min(4, maxThreads), maxThreads, 30L, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<>(queueCapacity), new ThreadPoolExecutor.AbortPolicy());

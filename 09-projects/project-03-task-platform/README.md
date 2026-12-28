@@ -8,7 +8,8 @@
 | --- | --- | --- |
 | 领域模型 / 调度器（租约/fencing、重试退避、取消、恢复） | implemented + tested | `TaskModels`、`TaskScheduler`、`TaskSchedulerTest` |
 | 执行者 / HTTP 管理端点 / WAL 重放 | implemented + tested | `TaskWorker`、`TaskHttpServer`、`TaskScheduler` |
-| 真实 MySQL 行锁抢占（`FOR UPDATE SKIP LOCKED` + fencing） | implemented + tested + **verified** | `MysqlTaskScheduler`、`MysqlTaskSchedulerTest`（本机 MySQL 8.0，20 独立连接各抢 1 个任务不重复） |
+| 真实 MySQL 行锁抢占（`FOR UPDATE SKIP LOCKED` + fencing） | implemented + tested + **verified** | `MysqlTaskScheduler`、`MysqlTaskSchedulerTest`（本机 MySQL 8.0 独立测试库 `task_kb_test`，20 独立连接各抢 1 个任务不重复；并发注册；并发+批量恢复；Worker 驱动） |
+| Fencing 外部副作用边界 | 仅 DB 状态受保护（旧 Worker 不能提交状态）；外部副作用未覆盖 | 见 `architecture.md` / `04-testing/test-cases.md` |
 | MQ 触发执行、多实例分布式部署 | planned | — |
 
 业务范围：任务注册、有限执行、重试、运行日志、超时、租约/fencing 与恢复。

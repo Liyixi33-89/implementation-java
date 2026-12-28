@@ -35,17 +35,19 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     private final String schemaSql;
 
     public MysqlTaskScheduler() throws SQLException {
-        this(dbUrl(), dbUser(), dbPassword(), true);
+        this(dbUrl(), dbUser(), dbPassword());
     }
 
-    /** skipReset=false 时清空任务表（测试/演示用）；跨实例场景必须 skipReset=true。 */
-    public MysqlTaskScheduler(String url, String user, String password, boolean skipReset) throws SQLException {
+    /**
+     * 注意：构造器**不会**清空任何数据（避免误删共享库）。需要清库请显式调用 {@link #resetData()}
+     * 或按任务 ID 定向清理 {@link #deleteTask(String)} / {@link #deleteTasksWithPrefix(String)}。
+     */
+    public MysqlTaskScheduler(String url, String user, String password) throws SQLException {
         ensureDatabase(url, user, password);
         this.conn = DriverManager.getConnection(url, user, password);
         this.conn.setAutoCommit(false);
         this.schemaSql = readSchema();
         ensureSchema();
-        if (!skipReset) resetData();
     }
 
     private static String dbUrl() {
@@ -99,12 +101,44 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
         conn.commit();
     }
 
+    /** 清空整张表（危险：仅用于专属测试库/显式维护，不要对共享库调用）。 */
     public void resetData() throws SQLException {
         try (Statement st = conn.createStatement()) {
             st.execute("DELETE FROM task_audit");
             st.execute("DELETE FROM task_spec");
         }
         conn.commit();
+    }
+
+    /** 按任务 ID 定向删除（测试清理用，不动其它任务）。 */
+    public void deleteTask(String taskId) throws SQLException {
+        synchronized (lock()) {
+            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM task_audit WHERE task_id=?")) {
+                ps.setString(1, taskId);
+                ps.executeUpdate();
+            }
+            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM task_spec WHERE task_id=?")) {
+                ps.setString(1, taskId);
+                ps.executeUpdate();
+            }
+            conn.commit();
+        }
+    }
+
+    /** 按任务 ID 前缀定向删除（测试清理用）。 */
+    public void deleteTasksWithPrefix(String prefix) throws SQLException {
+        synchronized (lock()) {
+            String like = prefix.replace("_", "\\_").replace("%", "\\%") + "%";
+            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM task_audit WHERE task_id LIKE ?")) {
+                ps.setString(1, like);
+                ps.executeUpdate();
+            }
+            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM task_spec WHERE task_id LIKE ?")) {
+                ps.setString(1, like);
+                ps.executeUpdate();
+            }
+            conn.commit();
+        }
     }
 
     @Override
@@ -115,17 +149,14 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
 
     // ---- 注册 ----
 
+    /**
+     * 注册任务：幂等（同 taskId 同 spec 返回已有任务）；同 taskId 异 spec 冲突。
+     * 并发安全：不做「先 SELECT 再 INSERT」（两个独立连接会同时查到不存在，一个撞主键）；
+     * 改为直接 INSERT，撞主键（1062）时回滚并重新读取比较 spec。
+     */
     @Override
     public Task register(TaskSpec spec) {
         return tx("register", () -> {
-            Task existing = loadTask(spec.taskId());
-            if (existing != null) {
-                if (!existing.spec.equals(spec)) {
-                    throw new IllegalStateException("同 taskId 不同 spec 冲突: " + spec.taskId());
-                }
-                conn.commit();
-                return existing;
-            }
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO task_spec(task_id, handler, max_retries, timeout_ms, retry_backoff_ms, status, " +
                             "lease_token, owner, lease_deadline_ms, attempts, next_run_at_ms) " +
@@ -136,6 +167,17 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
                 ps.setLong(4, spec.timeoutMs());
                 ps.setLong(5, spec.retryBackoffMs());
                 ps.executeUpdate();
+            } catch (java.sql.SQLIntegrityConstraintViolationException duplicate) {
+                // 已被并发/先前注册：回滚本次事务，重新读取并比较 spec（幂等或冲突）
+                try { conn.rollback(); } catch (SQLException ignored) { }
+                Task existing = loadTask(spec.taskId());
+                if (existing == null) {
+                    throw new IllegalStateException("注册冲突但读不到已有任务: " + spec.taskId(), duplicate);
+                }
+                if (!existing.spec.equals(spec)) {
+                    throw new IllegalStateException("同 taskId 不同 spec 冲突: " + spec.taskId());
+                }
+                return existing;
             }
             audit(spec.taskId(), "REGISTER " + spec.taskId(), 0);
             conn.commit();
@@ -148,7 +190,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     @Override
     public TaskView get(String taskId) {
         synchronized (lock()) {
-            Task t = loadTask(taskId);
+            Task t = loadTaskWrapped(taskId);
             if (t == null) throw new IllegalStateException("任务不存在: " + taskId);
             return viewOf(t);
         }
@@ -163,7 +205,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
                 List<String> ids = new ArrayList<>();
                 while (rs.next()) ids.add(rs.getString(1));
                 for (String id : ids) {
-                    Task t = loadTask(id);
+                    Task t = loadTaskWrapped(id);
                     if (t != null) result.add(viewOf(t));
                 }
             } catch (SQLException e) {
@@ -173,7 +215,8 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
         }
     }
 
-    private Task loadTask(String taskId) {
+    /** 事务内部使用：直接抛 SQLException（1213/1205 可被 tx() 识别并重试）。 */
+    private Task loadTask(String taskId) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT task_id, handler, max_retries, timeout_ms, retry_backoff_ms, status, lease_token, owner, " +
                         "lease_deadline_ms, attempts, next_run_at_ms, last_error, result FROM task_spec WHERE task_id=?")) {
@@ -181,6 +224,13 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? mapTask(rs) : null;
             }
+        }
+    }
+
+    /** 事务外使用的包装：把 SQLException 转为运行时异常。 */
+    private Task loadTaskWrapped(String taskId) {
+        try {
+            return loadTask(taskId);
         } catch (SQLException e) {
             throw new IllegalStateException("读取任务失败: " + e.getMessage(), e);
         }
@@ -364,17 +414,23 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
 
     // ---- 过期租约恢复 ----
 
+    /** 单次恢复的批量上限：过期任务很多时一次只锁这么多行，避免长时间持有大量行锁影响正常 claim。 */
+    public static final int MAX_RECOVER_BATCH = 100;
+
     @Override
     public int recoverExpired(long nowMs) {
         return tx("recoverExpired", () -> {
             List<String> expired = new ArrayList<>();
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT task_id FROM task_spec WHERE status='RUNNING' AND lease_deadline_ms<=? FOR UPDATE SKIP LOCKED")) {
+                    "SELECT task_id FROM task_spec WHERE status='RUNNING' AND lease_deadline_ms<=? " +
+                            "ORDER BY lease_deadline_ms LIMIT ? FOR UPDATE SKIP LOCKED")) {
                 ps.setLong(1, nowMs);
+                ps.setInt(2, MAX_RECOVER_BATCH);
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) expired.add(rs.getString(1));
                 }
             }
+            int recovered = 0;
             for (String taskId : expired) {
                 Task cur = loadTask(taskId);
                 if (cur == null) continue;
@@ -394,9 +450,10 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
                     }
                     audit(taskId, "RECOVER_DEAD " + taskId, nowMs);
                 }
+                recovered++;
             }
             conn.commit();
-            return expired.size();
+            return recovered;
         });
     }
 
@@ -442,13 +499,15 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
             System.out.println("PASS task.MysqlTaskScheduler: offline schema check only");
             return;
         }
-        try (MysqlTaskScheduler s = new MysqlTaskScheduler(dbUrl(), dbUser(), dbPassword(), false)) {
-            s.register(new TaskSpec("self-1", "h", 1, 1000, 0));
+        String selfId = "self-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(dbUrl(), dbUser(), dbPassword())) {
+            s.register(new TaskSpec(selfId, "h", 1, 1000, 0));
             Task claimed = s.claim("self", 1000);
             if (claimed == null || claimed.leaseToken != 1) throw new AssertionError("首次抢占 token 应为 1");
-            if (!s.complete("self-1", claimed.leaseToken, "ok", 1010)) throw new AssertionError("租约内提交应成功");
-            if (s.get("self-1").status() != TaskStatus.SUCCEEDED) throw new AssertionError("应 SUCCEEDED");
-            System.out.println("PASS task.MysqlTaskScheduler: claim/complete on real MySQL");
+            if (!s.complete(selfId, claimed.leaseToken, "ok", 1010)) throw new AssertionError("租约内提交应成功");
+            if (s.get(selfId).status() != TaskStatus.SUCCEEDED) throw new AssertionError("应 SUCCEEDED");
+            s.deleteTask(selfId);
+            System.out.println("PASS task.MysqlTaskScheduler: claim/complete on real MySQL (dirties only own task id)");
         } catch (Exception e) {
             System.out.println("SKIP task.MysqlTaskScheduler: MySQL 不可达 (" + e.getMessage() + ")");
             System.out.println("PASS task.MysqlTaskScheduler: offline schema check only");
@@ -473,6 +532,12 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
         T run() throws SQLException;
     }
 
+    /**
+     * 事务边界：统一 rollback + 对「可安全重试」的错误重放整个操作。
+     * 注意：事务方法内部不要提前把 SQLException 包装成运行时异常（否则这里识别不到 1213/1205）；
+     * 只有 SQLException 且错误码为 1213（死锁）/1205（锁等待超时）才重试，其余直接抛出。
+     * 运行时异常（如业务冲突）也会 rollback 后原样抛出，不再继续重试。
+     */
     private <T> T tx(String op, Tx<T> work) {
         synchronized (lock()) {
             int attempt = 0;
@@ -489,6 +554,9 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
                         continue;
                     }
                     throw new IllegalStateException(op + " 失败: " + e.getMessage(), e);
+                } catch (RuntimeException e) {
+                    try { conn.rollback(); } catch (SQLException ignored) { } // 避免未回滚事务污染后续操作
+                    throw e;
                 }
             }
         }

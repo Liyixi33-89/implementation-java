@@ -11,7 +11,10 @@
 | 执行者 | `pollOnce`/`drain`：抢占 → 调 handler → 提交结果（异常转可重试） | `code/task/TaskWorker.java` |
 | 接入层 | JDK `HttpServer` + 有界线程池：`POST /tasks`、`GET /tasks/{id}`、`POST /tasks/{id}/cancel`、`GET /tasks` | `code/task/TaskHttpServer.java` |
 | 验收 | lease/fencing、重试退避与 DEAD、取消、超时抢占、20 线程抢占互斥、过期租约恢复、WAL 重放 | `code/task/TaskSchedulerTest.java` |
-| 真实持久化 | MySQL 8.0 InnoDB：`task_spec` / `task_audit`，`FOR UPDATE SKIP LOCKED` 抢占 + fencing 条件更新 | `code/task/MysqlTaskScheduler.java` + `task_schema.sql` |
+| 真实持久化 | MySQL 8.0 InnoDB：`task_spec` / `task_audit`，`FOR UPDATE SKIP LOCKED` 抢占 + fencing 条件更新、register 唯一键冲突重读幂等、recoverExpired 批量上限 100 | `code/task/MysqlTaskScheduler.java` + `task_schema.sql` |
+| 端口打通 | `TaskWorker` / `TaskHttpServer` 依赖 `TaskSchedulerApi`（WAL 或 MySQL 实现均可驱动） | `TaskSchedulerApi.java` |
+
+**Fencing 边界（如实）**：`lease_token` + 租约截止时间只保证「旧 Worker 不能再提交任务状态」（DB 侧条件更新 0 行）；**不保证旧 Worker 不再执行外部副作用**（发消息/调下游/支付）。接入真实 handler 需业务幂等键、下游 fencing 校验或 Outbox，不能宣称外部执行 exactly-once。
 
 ## 真实验证过的能力（本地零依赖，`run_examples.py` 门禁）
 

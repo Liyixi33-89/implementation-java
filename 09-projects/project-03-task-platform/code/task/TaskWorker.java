@@ -6,7 +6,8 @@ import java.util.Map;
 
 /**
  * 任务执行者：按 handler 名执行，返回执行结果；支持注册内置 handler 用于演示与测试。
- * 执行者只负责执行与提交结果，租约/fencing 由 TaskScheduler 判定。
+ * 执行者只负责执行与提交结果，租约/fencing 由 {@link TaskSchedulerApi} 的实现判定
+ * （WAL 替身 `TaskScheduler` 或真实 MySQL `MysqlTaskScheduler` 都可直接驱动 Worker）。
  *
  * 时间语义：租约是否有效必须用「提交时刻」判断，不能用「领取时刻」。
  * 执行耗时可能超过租约（timeoutMs），此时旧时间会误判租约仍有效 → 任务已被新执行者抢占却提交成功。
@@ -21,16 +22,16 @@ public final class TaskWorker {
         static TimeSource system() { return System::currentTimeMillis; }
     }
 
-    private final TaskScheduler scheduler;
+    private final TaskSchedulerApi scheduler;
     private final TaskRegistry registry;
     private final String workerName;
     private final TimeSource time;
 
-    public TaskWorker(TaskScheduler scheduler, TaskRegistry registry, String workerName) {
+    public TaskWorker(TaskSchedulerApi scheduler, TaskRegistry registry, String workerName) {
         this(scheduler, registry, workerName, TimeSource.system());
     }
 
-    public TaskWorker(TaskScheduler scheduler, TaskRegistry registry, String workerName, TimeSource time) {
+    public TaskWorker(TaskSchedulerApi scheduler, TaskRegistry registry, String workerName, TimeSource time) {
         this.scheduler = scheduler;
         this.registry = registry;
         this.workerName = workerName;

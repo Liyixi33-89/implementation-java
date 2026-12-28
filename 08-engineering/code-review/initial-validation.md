@@ -426,6 +426,16 @@
 - `ConfigModels` JSON 校验遵循 RFC 8259 字符范围：空白仅 ` ` `\t` `\n` `\r`，数字仅 ASCII 0-9，`\u` 转义仅 ASCII 十六进制（拒绝 NBSP / 阿拉伯-印度数字）。
 - `ConfigSafetyRegressionTest` 新增：`walBrokenFailStop`、`createSnapshotIsolation`、`strictJsonUnicodeRejects`、`listenerFailureIsolated`；`ConfigHttpServer` 新增畸形 JSON 400、转义值还原、operator 伪造演示。
 
+## 项目三 MySQL 调度器第五轮修复（2026-12-28）
+
+- **测试不再清空共享库**：`MysqlTaskScheduler` 构造器**无副作用**（移除 `skipReset` 隐式 `resetData()`）；新增 `deleteTask(id)` / `deleteTasksWithPrefix(prefix)` 定向清理；保留显式 `resetData()` 仅用于专属测试库（`task_kb_test` 库名含 `test` 时测试才清空）。
+- **端口打通**：`TaskWorker` / `TaskHttpServer` 依赖改为 `TaskSchedulerApi`（WAL 或 MySQL 调度器都可直接驱动）；`MysqlTaskSchedulerTest` 新增「TaskWorker 直接驱动 MySQL 调度器执行任务」断言。
+- **并发注册竞态**：`register()` 改为直接 INSERT + 唯一键冲突（1062）回滚后重新读取比较 spec；新增 8 独立连接同 spec 幂等 / 异 spec 恰好 1 成功其余冲突测试。
+- **事务重试覆盖**：`loadTask` 改为抛 `SQLException`（事务内 1213/1205 可被 `tx()` 识别重试），事务外提供 `loadTaskWrapped`；`tx()` 增加 RuntimeException 分支 rollback，明确只对 1213/1205 重试。
+- **recoverExpired 并发与批量**：新增 `MAX_RECOVER_BATCH=100` 批量上限（`ORDER BY lease_deadline_ms LIMIT ? FOR UPDATE SKIP LOCKED`），返回实际恢复数；测试覆盖两恢复者并发（合计恰好 n 条、不重复不遗漏）+ 超上限分批恢复 + 恢复后可重新 claim。
+- **并发异常不再被吞**：`MysqlTaskSchedulerTest` 并发线程用同步列表收集 Throwable，断言失败时输出完整原因。
+- **Fencing 边界**：文档明确 `lease_token` 只阻止旧 Worker 提交状态，不阻止外部副作用（发消息/下游调用）；真实 handler 需业务幂等键/下游 fencing/Outbox。
+
 ## 不证明什么
 
 上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送、网关订阅缓存与断线重连、按 IP 维度限流、按接口维度限流（路径归一化）、按活动 id 维度限流、订阅缓存与注册中心严格一致性校验、身份/IP 可信来源约束与本地窗口内存治理。**仍未验证**：限流桶按任意业务 key 配置化、真实认证授权层。个人进度全 not-started/L0，仍需独立练习与原理验收。
