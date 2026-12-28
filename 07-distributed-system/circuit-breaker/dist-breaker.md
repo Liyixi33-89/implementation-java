@@ -36,6 +36,8 @@ estimated_hours: 4
 
 熔断器在调用前检查状态（`allow`），调用后记录结果（`record`）。失败率按滑动窗口统计（本示例用计数窗口）。`OPEN` 状态维持 `openForMs`，到期转 `HALF_OPEN` 放行少量（`halfOpenMaxCalls`）试探请求；试探成功数达标则恢复 `CLOSED`，任一失败重新 `OPEN` 并刷新计时。超时用 deadline/budget 判断，舱壁用信号量计数在飞请求数。
 
+**并发保护（DIST-006）**：`allow()` / `record()` 是 `synchronized` 的——状态迁移与试探许可必须原子，否则多线程同时进入 `HALF_OPEN` 时会放行超过 `halfOpenMaxCalls` 的试探（示例 10 有 16 线程竞态断言，只放行 2 个）。真实实现还要用原子状态迁移（`AtomicReference`+CAS）或受控许可（Semaphore）替代粗锁，并避免在锁内执行下游调用。**本 Demo 是单进程规则模拟**：跨实例熔断状态需集中化（否则每个实例各自熔断）。
+
 ## 5. 执行流程
 
 调用前 `allow()`：CLOSED 放行 / OPEN 快速失败 / HALF_OPEN 限量放行 → 执行（带超时）→ `record(success/failure)` → 状态迁移 → 告警/指标。
@@ -56,7 +58,8 @@ java 07-distributed-system/examples/CircuitBreakerDemo.java
 2. OPEN 期间 `allow` 立即返回 false 并记录拒绝；
 3. 等待期满转 HALF_OPEN，只放一个试探请求；
 4. HALF_OPEN 成功 → CLOSED；失败 → 重新 OPEN 且等待时间刷新；
-5. 下游 500ms 超过 300ms 预算 → 超时；舱壁 2 槽位满后第三个被拒但其他下游不受影响。
+5. 下游 500ms 超过 300ms 预算 → 超时；舱壁 2 槽位满后第三个被拒但其他下游不受影响；
+6. 16 线程同时 `allow()` 进入 `HALF_OPEN`（`halfOpenMaxCalls=2`）→ 只有 2 个拿到试探许可（并发保护）。
 
 ## 8. 常见问题
 

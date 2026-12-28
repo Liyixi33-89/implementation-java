@@ -25,9 +25,9 @@ estimated_hours: 4
 
 - **执行流程**：`SqlSessionFactoryBuilder` → `SqlSessionFactory` → `SqlSession` → `Executor` → `StatementHandler` → `ParameterHandler`/`ResultSetHandler`。
 - **Mapper 动态代理**：`MapperProxy` 拦截接口方法，按 `namespace + 方法名` 找到 `MappedStatement` 并执行。
-- **一级缓存**：同一 `SqlSession` 内有效（默认开启）；执行 update/insert/delete、提交、关闭时清空。
+- **一级缓存（本地缓存，MYBATIS-002）**：作用域是 **`SqlSession` 内的 `Executor`**（默认 `BaseExecutor`，每个 `SqlSession` 一个）——不是「一个简单的全局 Map」。**缓存键**由 `MappedStatement` id + 参数边界（参数化 SQL 的 `BoundSql`）+ 分页参数（RowBounds）+ 环境 id 组合决定；同一 `SqlSession` 内相同语句+参数才命中。执行 update/insert/delete、`commit`/`rollback`、关闭或清理时清空。跨 `SqlSession` 不共享（需二级缓存）。
 - **二级缓存**：`namespace` 级别，跨 `SqlSession`；默认关闭，需要显式配置（注意脏读与事务提交时机）。
-- **N+1**：先查 N 条主记录，再对每条单独查关联（共 N+1 次）；用 `<collection>` 嵌套查询/`@BatchSize`/手动聚合解决。
+- **N+1（MYBATIS-001）**：先查 N 条主记录，再对每条单独查关联（共 N+1 次）。**MyBatis 没有 `@BatchSize`**——那是 Hibernate 的注解。MyBatis 侧可用：`<collection>`/`<association>` 的嵌套查询（配合 `fetchType="lazy"` 延迟加载）、嵌套结果 `join` 一次查完、`<foreach>` 手写批量 `IN` 查询、`ExecutorType.BATCH` 批量执行、或在 Service 层聚合。判断是否真发生 N+1 要看 `SqlSession`/SQL 日志的实际语句数。
 - **批量插入**：`foreach` 拼接或 `ExecutorType.BATCH`；减少网络往返。
 
 ## 4. 底层原理
@@ -72,9 +72,9 @@ java 05-framework/examples/MybatisDemo.java
 
 1. Mapper 接口为什么没有实现类也能用？答：JDK 动态代理 + MappedStatement。
 2. MyBatis 执行流程？答：SqlSessionFactory → SqlSession → Executor → StatementHandler → ResultSetHandler。
-3. 一级缓存作用域与失效条件？答：同 SqlSession；更新/提交/关闭清空。
+3. 一级缓存作用域与失效条件？答：**`SqlSession` 内的 `Executor` 级本地缓存**（缓存键 = MappedStatement id + 参数 + RowBounds + 环境）；更新/提交/回滚/关闭清空。
 4. 二级缓存的问题？答：跨 namespace 脏读、需要事务提交后才生效。
-5. 如何解决 N+1？答：关联查询/批量查询/`@BatchSize`。
+5. 如何解决 N+1？答：嵌套结果 `join` 一次查完 / `<foreach>` 批量 `IN` / 嵌套查询 + 延迟加载 / `ExecutorType.BATCH`；**`@BatchSize` 是 Hibernate 的注解，不是 MyBatis 的**。
 
 ## 11. 验收标准
 

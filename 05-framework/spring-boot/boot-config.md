@@ -28,7 +28,19 @@ estimated_hours: 4
 - **条件装配**：`@ConditionalOnClass`（类存在）、`@ConditionalOnProperty`（属性匹配）、`@ConditionalOnMissingBean`（没有用户自定义 Bean 才生效）。
 - **Starter**：依赖聚合 + 自动配置；用户引一个依赖即获得能力。
 - **Profile**：`application-{profile}.yml` 覆盖 `application.yml`；`spring.profiles.active` 选择。
-- **配置优先级**：命令行 > 环境变量 > profile 文件 > 默认文件。
+- **配置优先级（Spring Boot 3 外部化配置，由高到低，节选）**（SPRING-003）：
+  1. `@TestPropertySource` / `@SpringBootTest(properties=...)` 测试属性；
+  2. 命令行参数（`--server.port=8081`）；
+  3. `SPRING_APPLICATION_JSON` 内的属性；
+  4. ServletConfig / ServletContext 参数；
+  5. JNDI（`java:comp/env`）；
+  6. Java 系统属性（`System.getProperties()`，`-D...`）；
+  7. 操作系统环境变量；
+  8. `application-{profile}.properties/yml`（包外 `config/` 目录 > 包外 > 包内 `config/` > 包内）；
+  9. `application.properties/yml`（同上目录优先级）；
+  10. `@PropertySource`；
+  11. 默认属性（`SpringApplication.setDefaultProperties`）。
+  实际项目里最常用的是：**命令行 > 系统属性 > 环境变量 > profile 文件 > 默认文件**；测试属性在最高层。注意 Spring Boot 3 用 **Config Data API**（`spring.config.import`、`spring.config.location`、`spring.config.additional-location`）加载配置，不是旧的 `ConfigFileApplicationListener`。
 
 ## 4. 底层原理
 

@@ -23,7 +23,7 @@ estimated_hours: 4
 
 ## 3. 核心概念
 
-- **深分页**：`LIMIT 100000, 20` 要扫描并丢弃前 10 万行。
+- **深分页**：`LIMIT 100000, 20` 的简化模型是「扫描并丢弃前 10 万行」——**这是成本模型，不是精确值**：实际扫描成本取决于索引（是否覆盖索引、是否能按 `ORDER BY` 顺序读）、WHERE 过滤条件、执行计划（是否 filesort/临时表），用 `EXPLAIN ANALYZE` 看 `actual rows` 与 `rows examined` 才能确认（DB-005）。
 - **游标分页**：`WHERE id > lastId ORDER BY id LIMIT n`，利用索引直接定位（只能顺序翻页）。
 - **延迟关联**：`SELECT * FROM t JOIN (SELECT id FROM t WHERE ... LIMIT offset, n) x USING(id)`——内层走覆盖索引只扫 id，外层按主键回表只取 n 行。
 - **`EXPLAIN` 的 `type`**：`const`（唯一）、`ref`、`range`、`index`、`ALL`（全表）。
@@ -32,7 +32,7 @@ estimated_hours: 4
 
 ## 4. 底层原理
 
-InnoDB 按索引顺序读取；`OFFSET` 之前的所有行必须被扫描并丢弃，成本随 offset 线性增长。延迟关联把"大范围扫描"限制在窄索引（id）上，外层只对最终 n 行回表。`type=ALL` 表示全表扫描（无可用索引或优化器放弃索引）；`Using index` 表示查询列都在索引中、无需回表。
+InnoDB 按索引顺序读取；`OFFSET` 之前的所有行必须被扫描并丢弃，成本随 offset 增长（通常是线性，但受索引/过滤条件/是否回表影响，不是精确的 `offset + n`——`EXPLAIN ANALYZE` 的 `actual rows` 才是实测值）。延迟关联把"大范围扫描"限制在窄索引（id）上，外层只对最终 n 行回表。`type=ALL` 表示全表扫描（无可用索引或优化器放弃索引）；`Using index` 表示查询列都在索引中、无需回表。
 
 ## 5. 执行流程
 

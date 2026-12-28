@@ -7,7 +7,11 @@ public final class CircuitBreakerDemo {
 
     enum State { CLOSED, OPEN, HALF_OPEN }
 
-    /** 熔断器：滑动窗口内失败率超阈值 → OPEN；等待后 → HALF_OPEN 试探一个请求。 */
+    /**
+     * 熔断器：滑动窗口内失败率超阈值 → OPEN；等待后 → HALF_OPEN 试探一个请求。
+     * 状态迁移与试探许可用 synchronized 保护：多线程同时 allow() 进入 HALF_OPEN 时
+     * 只有 halfOpenMaxCalls 个请求能拿到试探许可（否则并发下会放行超额试探）。
+     */
     static final class CircuitBreaker {
         final int failureThreshold;
         final double failureRateThreshold;
@@ -29,8 +33,8 @@ public final class CircuitBreakerDemo {
             this.halfOpenMaxCalls = halfOpenMaxCalls;
         }
 
-        /** 是否允许调用（返回 false 表示快速失败）。 */
-        boolean allow(long now) {
+        /** 是否允许调用（返回 false 表示快速失败）。synchronized：状态迁移与试探许可原子。 */
+        synchronized boolean allow(long now) {
             if (state == State.OPEN) {
                 if (now >= openUntil) {
                     state = State.HALF_OPEN;
@@ -49,7 +53,7 @@ public final class CircuitBreakerDemo {
             return true;
         }
 
-        void record(boolean success, long now) {
+        synchronized void record(boolean success, long now) {
             if (state == State.HALF_OPEN) {
                 if (success) {
                     halfOpenSuccesses++;
@@ -101,7 +105,7 @@ public final class CircuitBreakerDemo {
         void release() { inFlight--; }
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         // 1) 正常阶段：CLOSED，允许调用
         CircuitBreaker breaker = new CircuitBreaker(5, 0.5, 1000, 1);
         check(breaker.allow(0), "CLOSED 应允许");
@@ -159,6 +163,35 @@ public final class CircuitBreakerDemo {
 
         // 9) 状态迁移计数：CLOSED→OPEN→HALF_OPEN→CLOSED
         check(b2.transitions >= 3, "应记录状态迁移次数: " + b2.transitions);
+
+        // 10) 并发试探许可：16 线程同时进入 HALF_OPEN 抢 halfOpenMaxCalls=2 → 只有 2 个能拿许可
+        CircuitBreaker race = new CircuitBreaker(1, 0.5, 1000, 2);
+        race.allow(0); race.record(false, 0); // 窗口 1 次失败 → OPEN，openUntil=1000
+        java.util.concurrent.atomic.AtomicInteger granted = new java.util.concurrent.atomic.AtomicInteger();
+        int threads = 16;
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(threads);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        try {
+            for (int i = 0; i < threads; i++) {
+                pool.submit(() -> {
+                    try {
+                        start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        if (race.allow(1000)) granted.incrementAndGet();
+                    } catch (Exception ignored) {
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            start.countDown();
+            check(done.await(10, java.util.concurrent.TimeUnit.SECONDS), "并发试探超时");
+        } finally {
+            pool.shutdownNow();
+            pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        check(granted.get() == 2, "HALF_OPEN 并发试探不得超过上限 2: " + granted.get());
+        check(race.state == State.HALF_OPEN, "应停在 HALF_OPEN 等待试探结果");
 
         System.out.println("PASS CircuitBreakerDemo: open on failure rate, fast fail, half-open probe, reopen, timeout, bulkhead");
     }

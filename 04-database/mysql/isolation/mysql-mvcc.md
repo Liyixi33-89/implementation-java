@@ -23,7 +23,7 @@ estimated_hours: 4
 
 ## 3. 核心概念
 
-- **隔离级别**：READ UNCOMMITTED（脏读）、READ COMMITTED（不可重复读）、REPEATABLE READ（InnoDB 默认，MVCC 解决不可重复读，间隙锁解决幻读）、SERIALIZABLE。
+- **隔离级别**：READ UNCOMMITTED（脏读）、READ COMMITTED（不可重复读）、REPEATABLE READ（InnoDB 默认）、SERIALIZABLE。**RR 下不能简单说「MVCC 解决不可重复读、间隙锁解决幻读」（DB-003）**：要分开看读方式——**快照读**（普通 `SELECT`）由 MVCC ReadView 保证同一事务看到同一版本；**当前读**（`FOR UPDATE`/`LOCK IN SHARE MODE`/`UPDATE`/`DELETE`）读最新已提交版本并加锁，靠间隙锁/临键锁阻止幻读插入。同一个事务里混用快照读与当前读，可能看到「旧快照 + 最新行」并存的错觉。
 - **版本链**：每行有隐藏的 `trx_id` 和 `roll_pointer`，指向 Undo Log 中的旧版本。
 - **ReadView**：`min_trx_id`、`max_trx_id`、`active_trx_ids`；决定某个版本对当前事务是否可见。
 - **快照读**：普通 `SELECT` 读 ReadView 可见的版本；**当前读**：`FOR UPDATE`/`LOCK IN SHARE MODE`/`UPDATE`/`DELETE` 读最新已提交版本并加锁。
@@ -57,7 +57,7 @@ java 04-database/mysql/examples/MvccDemo.java
 ## 8. 常见问题
 
 - 把 `SELECT ... FOR UPDATE` 当快照读——它是当前读，会加锁并读最新提交版本。
-- RR 下"幻读"由 MVCC + 间隙锁（Next-Key Lock）共同处理，见 `mysql-lock`。
+- 快照读与当前读混用：同一事务里先普通 `SELECT` 拿到快照版本，再 `FOR UPDATE` 读到最新行，两者可能不一致（这是当前读的预期行为，不是 bug）。幻读的防护按读方式分：快照读靠 ReadView，当前读靠间隙锁/临键锁，见 `mysql-lock`。
 - 长事务导致 Undo 链过长、旧版本无法清理（`history list length` 增长）。
 - 认为 RC 没有 MVCC——RC 每次读新建 ReadView。
 - 忘记事务内多次快照读结果一致是 ReadView 复用的结果。

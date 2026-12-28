@@ -31,7 +31,11 @@ estimated_hours: 3
 
 ## 4. 底层原理
 
-JDBC 通过驱动向数据库发送 SQL 与参数。`PreparedStatement` 让数据库解析语句一次、参数单独传输，既防注入（参数不会被解析为 SQL）也可复用执行计划。事务由数据库连接维护：`setAutoCommit(false)` 后所有语句在同一事务中；未 `commit` 前其他连接看不到（取决于隔离级别）。连接关闭时未提交事务会被回滚（行为依驱动，需显式控制）。
+JDBC 通过驱动向数据库发送 SQL 与参数。`PreparedStatement` 的**核心价值是参数化防注入**（参数不会被解析为 SQL）。但「解析一次、复用执行计划」**不是所有驱动/数据库都保证**（DB-004）：
+- **服务端预编译**：MySQL 需要 `useServerPrepStmts=true`（默认 false 时驱动在客户端做字符串替换后再发普通 SQL）；开启后首次执行 PREPARE，后续 EXECUTE 复用。
+- **客户端模拟**：默认模式下驱动把参数安全转义后拼进 SQL 发送，没有服务端 PREPARE，自然也没有「复用执行计划」（执行计划仍由 MySQL 优化器按语句缓存）。
+- **其他数据库**：PostgreSQL/Oracle 等通常默认走服务端预编译；MySQL 的 `cachePrepStmts` 是驱动级语句缓存，不等同于服务端 plan cache。
+无论哪种模式，参数绑定防注入的结论都成立。事务由数据库连接维护：`setAutoCommit(false)` 后所有语句在同一事务中；未 `commit` 前其他连接看不到（取决于隔离级别）。连接关闭时未提交事务会被回滚（行为依驱动，需显式控制）。
 
 ## 5. 执行流程
 
@@ -70,7 +74,7 @@ java 04-database/mysql/examples/JdbcDemo.java
 
 ## 10. 面试问题
 
-1. `Statement` 与 `PreparedStatement` 区别？答：参数化防注入、可复用执行计划。
+1. `Statement` 与 `PreparedStatement` 区别？答：参数化防注入（核心）；「复用执行计划」取决于驱动/数据库是否走服务端预编译（MySQL 需 `useServerPrepStmts=true`）。
 2. 事务怎么回滚？答：`autoCommit(false)` + `rollback()`，同一连接。
 3. 为什么事务要短？答：锁持有、连接占用、并发下降。
 4. 连接池耗尽的原因？答：慢 SQL、长事务、泄漏。

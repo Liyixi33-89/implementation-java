@@ -1,6 +1,10 @@
 # 用户与订单管理系统：需求
 
-状态：本地可运行切片已交付（JDK 21 零依赖分层工程：Domain / WAL 存储 / Application / HTTP 端点 / 本地压测）；真实 MySQL/Redis/MQ 与跨进程部署仍为 planned。
+状态（按能力拆分，不用一句「已完成」覆盖）：
+- WAL 本地持久化 + 分层工程（Domain / Application / HTTP 端点 / 本地基准压测）：implemented + tested。
+- 真实 MySQL 8.0 InnoDB 持久化：implemented + tested + **verified**（`MysqlOrderStore`，本机 8.0.45 实测）。
+- MySQL 多 JVM 并发与跨进程幂等：**verified**（`MultiProcessNode`，3 JVM 共享 MySQL；`MysqlOrderStoreConcurrencyTest` 覆盖 `SKIP LOCKED`/锁等待/死锁重试）。
+- Redis、RocketMQ：planned。生产认证授权：planned（当前 `TEST_HEADER` 测试身份注入，`TRUSTED_PRINCIPAL` 只认认证层注入头）。Spring Boot 集成：planned。
 
 目标能力：阶段一基础切片，阶段三业务可靠性。
 

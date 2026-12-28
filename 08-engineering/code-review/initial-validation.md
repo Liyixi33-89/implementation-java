@@ -393,6 +393,24 @@
 
 **审查清单缺口（如实）**：本轮清单合计 49 项，但正文只描述了 46 项——`CFG-010`、`CON-004`、`DBK-003` 三个编号无对应问题描述，无法据此修复，已在回复中标注待确认。
 
+## 第三轮审查修复（2026-12-28，DIST-003～008、DB-003～005、SPRING-003、MYBATIS-001～002、DOC 系列、P02-002 真实验收）
+
+- **DIST-003 脑裂模型**：`HighAvailabilityDemo` 的 `shouldSplitBrain(int,int,int)` 改为显式节点集合 + `hasMajority`/`dualPrimaryRisk`/`validPartition`（N=3 `{A,B}`/`{C}` 只有前者多数；N=5 `{A,B}`/`{C,D,E}` 只有后者多数；互斥分区不会双主；无多数派不能写）+ `FencedNode` 旧 epoch 写入被拒。`dist-ha.md` 同步修正（多数派 = N/2+1、epoch/term 拒绝旧主写）。
+- **DIST-004 重试预算**：`retryBudget` 改为 `total = attempts×attemptTimeout + (attempts-1)×backoff`，超调用方预算返回 `allowed=false`（拒绝策略）而不是 `min(...)` 的假合法值；含溢出保护与参数校验（负数/0 次拒绝）。
+- **DIST-005**：`dist-ha.md` 修正 `W+R>N` 只是「读写集合有交集」的前提，还需版本号/最新副本选择/读修复才是能读到最新。
+- **DIST-006 熔断并发**：`CircuitBreakerDemo` 的 `allow`/`record` 加 `synchronized`，新增 16 线程竞态 HALF_OPEN 试探上限=2 断言；`dist-breaker.md` 说明单进程模拟与并发保护。
+- **DIST-007**：`dist-discovery.md` 区分 TTL 过期（TTL 级滞后）、主动健康检查（探测间隔×N）、客户端缓存（stale/下线滞后）与优雅下线（先摘流再停服）。
+- **DIST-008**：`dist-limit.md` 区分全局限额（共享令牌桶）与单实例限额（本地限流 × 实例数会放大），公式 `单实例 = ceil(全局目标/实例数)`。
+- **DB-003**：`mysql-mvcc.md` 区分快照读（ReadView）与当前读（间隙锁/临键锁），不再把 RR 幻读防护笼统写成 MVCC+间隙锁。
+- **DB-004**：`db-jdbc.md` 明确 PreparedStatement 核心是参数化防注入；「解析一次/复用执行计划」取决于驱动是否走服务端预编译（MySQL 需 `useServerPrepStmts=true`）。
+- **DB-005**：`mysql-optimize.md` 深分页扫描成本为简化模型，实际看索引/过滤/执行计划与 `EXPLAIN ANALYZE`。
+- **SPRING-003**：`boot-config.md` 补全 Spring Boot 3 外部化配置优先级（测试属性/命令行/JSON/JNDI/系统属性/环境变量/profile/default/Config Data）。
+- **MYBATIS-001/002**：移除 MyBatis 文档中把 `@BatchSize` 当 MyBatis 通用解法的说法（那是 Hibernate 的）；一级缓存放回 `SqlSession` 的 `Executor` 本地缓存并说明缓存键。
+- **DOC 系列**：项目一需求/API/数据库设计状态按能力拆分（WAL/MySQL/multi-JVM/Redis/MQ 各自状态）；项目二需求文档同步已 verified 项；项目三复盘修正「MySQL 行锁抢占未实现」为已 verified；配置治理业务规则、phase-01～05 全部重写为配置中心专属；三个主项目 phase-01～05 与业务规则去模板化。
+- **P02-002 真实验收**：新增 `MysqlCancelReleaseRecoveryTest`（真实 MySQL + 真实 Redis）：释放失败 → `REDIS_RELEASE_PENDING`，重启后 `recover()` 补归还，两个并发恢复者只归还一次，最终状态一致、对账 0 差异（示例 168→169）。
+
+**CFG-001/002/009/012 等配置项**上一轮（`0e4d42f`）已修复并验证，本轮复核确认已生效（WAL 先写后改内存、审计重放、`snapshot()`、残缺尾记录、base64 编码、严格 JSON、HTTP 鉴权/上限/operator、并发客户端）。
+
 ## 不证明什么
 
 上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送、网关订阅缓存与断线重连、按 IP 维度限流、按接口维度限流（路径归一化）、按活动 id 维度限流、订阅缓存与注册中心严格一致性校验、身份/IP 可信来源约束与本地窗口内存治理。**仍未验证**：限流桶按任意业务 key 配置化、真实认证授权层。个人进度全 not-started/L0，仍需独立练习与原理验收。
