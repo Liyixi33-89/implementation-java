@@ -221,7 +221,34 @@ public final class SeckillStore implements SeckillStorePort {
             addFlow("RELEASE", o.reservationNo, o.activityId, o.quantity, o.quantity, -o.quantity, 0, nowMs);
             o.status = OrderStatus.CANCELLED;
             o.version++;
+            o.releaseState = ReleaseState.DB_RELEASE_COMMITTED;
             appendWal("CANCEL", orderNo, String.valueOf(nowMs));
+        }
+    }
+
+    @Override
+    public void payWithEvent(String orderNo, long nowMs, String eventId, String eventType, int version) {
+        synchronized (lock) { // 同一把锁 = 同一本地事务：状态与事件要么都写，要么都不写
+            pay(orderNo, nowMs);
+            addOutboxLocked(eventId, orderNo, eventType, version);
+        }
+    }
+
+    @Override
+    public void cancelWithEvent(String orderNo, long nowMs, String eventId, String eventType, int version) {
+        synchronized (lock) {
+            cancel(orderNo, nowMs);
+            addOutboxLocked(eventId, orderNo, eventType, version);
+        }
+    }
+
+    @Override
+    public void markReleaseState(String orderNo, ReleaseState state) {
+        synchronized (lock) {
+            Order o = orders.get(orderNo);
+            if (o == null) throw new IllegalStateException("订单不存在: " + orderNo);
+            o.releaseState = state;
+            appendWal("REL_STATE", orderNo, state.name());
         }
     }
 
@@ -267,10 +294,15 @@ public final class SeckillStore implements SeckillStorePort {
 
     public void addOutbox(String eventId, String aggregateId, String eventType, int version) {
         synchronized (lock) {
-            for (OutboxEvent e : outbox) if (e.eventId().equals(eventId)) return;
-            outbox.add(new OutboxEvent(eventId, aggregateId, eventType, version, OutboxStatus.PENDING, null, 0, 0));
-            appendWal("OUTBOX", eventId, aggregateId, eventType, String.valueOf(version));
+            addOutboxLocked(eventId, aggregateId, eventType, version);
         }
+    }
+
+    /** 调用方必须已持有 lock（与业务状态变更同事务）。 */
+    private void addOutboxLocked(String eventId, String aggregateId, String eventType, int version) {
+        for (OutboxEvent e : outbox) if (e.eventId().equals(eventId)) return;
+        outbox.add(new OutboxEvent(eventId, aggregateId, eventType, version, OutboxStatus.PENDING, null, 0, 0));
+        appendWal("OUTBOX", eventId, aggregateId, eventType, String.valueOf(version));
     }
 
     public List<OutboxEvent> claimOutbox(String owner, long nowMs, long leaseMs, int limit) {
@@ -433,7 +465,12 @@ public final class SeckillStore implements SeckillStorePort {
                             a.locked -= o.quantity; a.available += o.quantity;
                             addFlow("RELEASE", o.reservationNo, o.activityId, o.quantity, o.quantity, -o.quantity, 0, Long.parseLong(p[2]));
                             o.status = OrderStatus.CANCELLED; o.version++;
+                            o.releaseState = ReleaseState.DB_RELEASE_COMMITTED;
                         }
+                    }
+                    case "REL_STATE" -> {
+                        Order o = orders.get(p[1]);
+                        if (o != null) o.releaseState = ReleaseState.valueOf(p[2]);
                     }
                     case "OUTBOX" -> outbox.add(new OutboxEvent(p[1], p[2], p[3], Integer.parseInt(p[4]),
                             OutboxStatus.PENDING, null, 0, 0));

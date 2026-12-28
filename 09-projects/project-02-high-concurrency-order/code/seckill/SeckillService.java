@@ -124,28 +124,53 @@ public final class SeckillService {
         return new ReserveResult(ReserveCode.QUEUING, 200, reservation.reservationNo);
     }
 
-    /** 支付：订单 WAIT_PAY → PAID（DB locked→sold，Redis 不动）。 */
+    /**
+     * 支付：订单 WAIT_PAY → PAID（DB locked→sold，Redis 不动）。
+     * 状态变更与支付事件 Outbox 在同一本地事务内提交，消除「状态已提交、事件缺失」的双写窗口。
+     */
     public boolean pay(String orderNo, long nowMs) {
         synchronized (store.lock()) {
-            store.pay(orderNo, nowMs);
+            store.payWithEvent(orderNo, nowMs, "evt:pay:" + orderNo, "SEC_ORDER_PAID", 2);
         }
-        store.addOutbox("evt:pay:" + orderNo, orderNo, "SEC_ORDER_PAID", 2);
         return true;
     }
 
-    /** 取消：订单 WAIT_PAY → CANCELLED，并归还 Redis（release receipt 按 orderNo 幂等）。 */
+    /**
+     * 取消：订单 WAIT_PAY → CANCELLED + 取消事件 Outbox 同事务提交 + releaseState=DB_RELEASE_COMMITTED；
+     * 之后归还 Redis（release receipt 按 orderNo 幂等），成功才推进到 REDIS_RELEASED。
+     * Redis 归还失败时状态停在 DB_RELEASE_COMMITTED，由 recover()/reconcile() 幂等重试，
+     * 不会因为「DB 流水已写」就误判 Redis 已归还。
+     */
     public long cancel(String orderNo, long nowMs) {
         Order order = store.order(orderNo);
         if (order == null) throw new IllegalStateException("订单不存在: " + orderNo);
         synchronized (store.lock()) {
-            store.cancel(orderNo, nowMs);
+            store.cancelWithEvent(orderNo, nowMs, "evt:cancel:" + orderNo, "SEC_ORDER_CANCELLED", 2);
         }
-        long released = stock.release(stockKey(order.activityId), releaseReceiptKey(order.activityId, orderNo), orderNo, order.quantity, nowMs);
-        store.addOutbox("evt:cancel:" + orderNo, orderNo, "SEC_ORDER_CANCELLED", 2);
-        return released;
+        return releaseToRedis(order, nowMs);
     }
 
-    public record RecoverySummary(int advanced, int expired, int locked, int reconciling) {}
+    /** Redis 归还一步：幂等，成功推进 releaseState=REDIS_RELEASED；失败标记 REDIS_RELEASE_PENDING 并返回 -1。 */
+    private long releaseToRedis(Order order, long nowMs) {
+        try {
+            long released = stock.release(stockKey(order.activityId),
+                    releaseReceiptKey(order.activityId, order.orderNo), order.orderNo, order.quantity, nowMs);
+            store.markReleaseState(order.orderNo, ReleaseState.REDIS_RELEASED);
+            return released;
+        } catch (RuntimeException redisDown) {
+            // 跨系统失败：只记录待重试，不假装完成
+            try { store.markReleaseState(order.orderNo, ReleaseState.REDIS_RELEASE_PENDING); }
+            catch (RuntimeException ignored) { }
+            return -1;
+        }
+    }
+
+    /** 是否有待完成的 Redis 归还（已取消但 releaseState 未到 REDIS_RELEASED）。 */
+    public boolean redisReleasePending(Order order) {
+        return order.status == OrderStatus.CANCELLED && order.releaseState != ReleaseState.REDIS_RELEASED;
+    }
+
+    public record RecoverySummary(int advanced, int expired, int locked, int reconciling, int released) {}
 
     /**
      * 扫描恢复（§3.3 崩溃恢复矩阵）：
@@ -205,17 +230,24 @@ public final class SeckillService {
                 default -> { }
             }
         }
+        int released = 0;
         for (Order o : store.orders()) {
             if (o.status == OrderStatus.WAIT_PAY && o.expireAtMs <= nowMs) {
                 try {
-                    synchronized (store.lock()) { store.cancel(o.orderNo, nowMs); }
-                    stock.release(stockKey(o.activityId), releaseReceiptKey(o.activityId, o.orderNo), o.orderNo, o.quantity, nowMs);
+                    synchronized (store.lock()) {
+                        store.cancelWithEvent(o.orderNo, nowMs, "evt:cancel:" + o.orderNo, "SEC_ORDER_CANCELLED", 2);
+                    }
+                    releaseToRedis(o, nowMs);
                 } catch (RuntimeException ignored) {
                     // 下一轮再试；对账会登记 RELEASE_MISSING
                 }
+            } else if (redisReleasePending(o)) {
+                // 已取消但 Redis 归还未完成（DB 已提交后进程崩溃 / Redis 当时不可用）→ 用稳定 release id 幂等重试
+                long r = releaseToRedis(o, nowMs);
+                if (r >= 0) released++;
             }
         }
-        return new RecoverySummary(advanced, expired, locked, reconciling);
+        return new RecoverySummary(advanced, expired, locked, reconciling, released);
     }
 
     private ReserveResult continueFromInitQuietly(Reservation r, long nowMs) {
@@ -399,6 +431,30 @@ public final class SeckillService {
                 if (entry.rounds() >= 2) { manual++; }
             } else {
                 store.clearDiff(DiffType.RELEASE_MISSING, o.orderNo);
+            }
+            // 跨系统释放证据：DB 流水只证明 DB 侧已释放，不代表 Redis 已归还
+            if (o.status == OrderStatus.CANCELLED && o.releaseState != ReleaseState.REDIS_RELEASED) {
+                ReconcileEntry entry = store.recordDiff(DiffType.REDIS_RELEASE_PENDING, o.orderNo,
+                        "REDIS_RELEASED", o.releaseState.name(), watermark, nowMs);
+                diffs++;
+                details.add("REDIS_RELEASE_PENDING " + o.orderNo + " state=" + o.releaseState
+                        + " rounds=" + entry.rounds());
+                // 两轮确认后自动幂等重试归还（Redis 仍不可用则保持挂起，不伪造完成）
+                if (entry.rounds() >= 2) {
+                    long releasedNow = releaseToRedis(o, nowMs);
+                    Order fresh = store.order(o.orderNo); // MySQL 适配器返回的是快照对象，必须回读状态
+                    boolean done = fresh != null && fresh.releaseState == ReleaseState.REDIS_RELEASED;
+                    if (releasedNow >= 0 && done) {
+                        store.clearDiff(DiffType.REDIS_RELEASE_PENDING, o.orderNo);
+                        fixed++;
+                        details.add("fixed: REDIS_RELEASE_PENDING " + o.orderNo + " released=" + releasedNow);
+                    } else {
+                        manual++;
+                        details.add("manual: REDIS_RELEASE_PENDING " + o.orderNo + " redis 仍不可用/未确认");
+                    }
+                }
+            } else {
+                store.clearDiff(DiffType.REDIS_RELEASE_PENDING, o.orderNo);
             }
         }
 

@@ -19,6 +19,8 @@ public final class TaskModels {
             if (handler == null || handler.isBlank()) throw new IllegalArgumentException("handler 不能为空");
             if (maxRetries < 0) throw new IllegalArgumentException("maxRetries 不能为负");
             if (timeoutMs <= 0) throw new IllegalArgumentException("timeoutMs 必须为正");
+            // 退避时间必须非负：0 表示立即重试；负数会让 nextRunAtMs 早于当前时间，语义混乱
+            if (retryBackoffMs < 0) throw new IllegalArgumentException("retryBackoffMs 不能为负");
         }
     }
 
@@ -91,6 +93,10 @@ public final class TaskModels {
         invalid = false;
         try { new TaskSpec("t3", "demo", 0, 0, 100); } catch (IllegalArgumentException e) { invalid = true; }
         check(invalid, "非正 timeoutMs 应拒绝");
+        invalid = false;
+        try { new TaskSpec("t4", "demo", 0, 1000, -1); } catch (IllegalArgumentException e) { invalid = true; }
+        check(invalid, "负 retryBackoffMs 应拒绝");
+        check(new TaskSpec("t5", "demo", 0, 1000, 0).retryBackoffMs() == 0, "retryBackoffMs=0 表示立即重试，应允许");
         System.out.println("PASS task.TaskModels: spec validation, initial state");
     }
 }

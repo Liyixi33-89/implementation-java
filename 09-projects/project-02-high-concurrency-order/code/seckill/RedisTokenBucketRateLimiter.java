@@ -42,10 +42,17 @@ public final class RedisTokenBucketRateLimiter implements RateLimiter, AutoClose
             "redis.call('PEXPIRE', KEYS[1], 2000) " +
             "return 1";
 
+    /** Redis 不可用时的策略（不再静默放行）：ALLOW 放行、DENY 拒绝、FALLBACK_LOCAL 降级到本地窗口。 */
+    public enum FailurePolicy { ALLOW, DENY, FALLBACK_LOCAL }
+
     private final String host;
     private final int port;
     private final String key;
     private final int limitPerSecond;
+    /** 默认 DENY（fail-closed）：限流器失效时不放流量；显式设置才改成 ALLOW/FALLBACK_LOCAL。 */
+    private volatile FailurePolicy failurePolicy = FailurePolicy.DENY;
+    private final java.util.Map<String, long[]> localFallback = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong fallbackCount = new java.util.concurrent.atomic.AtomicLong();
     private Socket socket;
     private InputStream in;
     private OutputStream out;
@@ -80,14 +87,45 @@ public final class RedisTokenBucketRateLimiter implements RateLimiter, AutoClose
         return allowBucket(key + ":" + dimension, limitForDimension);
     }
 
+    public void setFailurePolicy(FailurePolicy policy) { this.failurePolicy = policy == null ? FailurePolicy.DENY : policy; }
+
+    public FailurePolicy failurePolicy() { return failurePolicy; }
+
+    /** 因 Redis 不可用而走降级策略的次数（诊断/测试用）。 */
+    public long fallbackCount() { return fallbackCount.get(); }
+
     private boolean allowBucket(String bucketKey, int limit) {
         try {
             Object r = command("EVAL", TOKEN_BUCKET_LUA, "1", bucketKey,
                     String.valueOf(limit), String.valueOf(System.currentTimeMillis()));
             return r instanceof Long l && l == 1L;
         } catch (RuntimeException e) {
-            // 限流器后端不可用时选择「放行」并记录：限流是保护手段，不应成为可用性单点
-            System.out.println("WARN RedisTokenBucketRateLimiter fallback allow: " + e.getMessage());
+            fallbackCount.incrementAndGet();
+            return switch (failurePolicy) {
+                case ALLOW -> {
+                    System.out.println("WARN RedisTokenBucketRateLimiter fallback ALLOW: " + e.getMessage());
+                    yield true;
+                }
+                case FALLBACK_LOCAL -> {
+                    System.out.println("WARN RedisTokenBucketRateLimiter fallback LOCAL: " + e.getMessage());
+                    yield localWindowAllow(bucketKey, limit);
+                }
+                case DENY -> {
+                    System.out.println("WARN RedisTokenBucketRateLimiter fallback DENY: " + e.getMessage());
+                    yield false;
+                }
+            };
+        }
+    }
+
+    /** 降级本地窗口：每 key 每秒 limit 次（只在 FALLBACK_LOCAL 使用）。 */
+    private boolean localWindowAllow(String bucketKey, int limit) {
+        long now = System.currentTimeMillis();
+        long[] w = localFallback.computeIfAbsent(bucketKey, k -> new long[]{now, 0});
+        synchronized (w) {
+            if (now - w[0] >= 1000) { w[0] = now; w[1] = 0; }
+            if (w[1] >= limit) return false;
+            w[1]++;
             return true;
         }
     }

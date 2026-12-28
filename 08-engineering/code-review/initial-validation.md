@@ -333,6 +333,22 @@
 
 顺带修复：`GatewaySubscribeAndIpLimitDemo` 依赖 XFF，默认不信任后改为显式 `setTrustedProxies("127.0.0.1")`；新增 `GatewaySecurityBoundaryDemo`（认证 401/200、伪造 IP 不换桶、可信代理才解析、窗口 TTL 清理 2000→1）。
 
+## 第二轮深度审查修复（2026-12-28）
+
+- **P02-002 取消后 Redis 释放缺口**：`Order.releaseState` 状态机 `NONE → DB_RELEASE_COMMITTED → REDIS_RELEASE_PENDING → REDIS_RELEASED`；`recover()` 补扫 `redisReleasePending` 订单按稳定 release id 幂等重试；`reconcile()` 新增 `REDIS_RELEASE_PENDING` 差异（不凭 DB 流水判定 Redis 已归还）。`CancelOutboxConsistencyDemo`：归还失败 → pending；恢复后 available 3→5 且幂等。
+- **P02-003 支付/取消与 Outbox 双写窗口**：`payWithEvent` / `cancelWithEvent` 在 MySQL 同一事务写状态+库存+流水+Outbox（`INSERT IGNORE` 幂等）；WAL 路径 `addOutboxLocked` 持同一把锁。
+- **P02-004 限流短路**：`handleReserve` 按 接口→活动→用户→IP→全局 顺序短路，前序拒绝不再消耗后续桶（`GatewayDimensionShortCircuitDemo`）。
+- **P02-005 Redis 限流 fail-open**：`RedisTokenBucketRateLimiter.setFailurePolicy(ALLOW|DENY|FALLBACK_LOCAL)`，默认 `DENY`（fail-closed），降级本地窗口可配。
+- **P01-001 HTTP 身份可伪造**：`OrderHttpServer` 新增 `IdentityMode.TEST_HEADER/TRUSTED_PRINCIPAL`（默认测试注入并明确标注非生产认证）；`resolvePrincipal` 在 TRUSTED_PRINCIPAL 下只认 `X-Authenticated-User`，缺省 401。
+- **P01-002 内部管理端点无鉴权**：`/api/internal/**` 增加 `setInternalToken`（未配置仅允许回环）；缺令牌 403。
+- **P01-003 项目一架构文档**：重写区分 `WalOrderStore`（本地单进程教学）与 `MysqlOrderStore`（真实 InnoDB 并发），保留 WAL 持久性边界四等级，补认证边界图。
+- **P03-002 Worker 旧时间判租约**：`TaskWorker` 引入可注入 `TimeSource`，`pollOnce()` 提交时重新取时间；租约过期提交被拒（main 中有可控时钟对照）。
+- **P03-003 TaskSpec 退避校验**：`retryBackoffMs < 0` 拒绝，0 表示立即重试。
+- **KB-001 缺 jar 直接跳过**：`run_examples.py` 缺 jar 时先无 jar 编译+运行示例自带离线校验，跑出标记才记 SKIP，编译不过/无标记记 FAIL。
+- **KB-002 规则契约未进 CI**：`.github/workflows/knowledge-base.yml` 增加 `test_rule_contracts.py` 步骤。
+- **P2 学习文档**：`01-java-core/collections/java-hashmap.md` 补「容量 < 64 时优先扩容而非立即树化」。
+- 门禁：`validate_kb.py` 164 示例；`run_examples.py` `SUMMARY examples=164 PASS=151 SKIP=13 FAIL=0`（KB_DB_PASSWORD）。
+
 ## 不证明什么
 
 上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送、网关订阅缓存与断线重连、按 IP 维度限流、按接口维度限流（路径归一化）、按活动 id 维度限流、订阅缓存与注册中心严格一致性校验、身份/IP 可信来源约束与本地窗口内存治理。**仍未验证**：限流桶按任意业务 key 配置化、真实认证授权层。个人进度全 not-started/L0，仍需独立练习与原理验收。

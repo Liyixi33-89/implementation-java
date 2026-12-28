@@ -6,6 +6,10 @@
 
 架构方向：端口与适配器（DIP）；所有业务事实写入在同一事务单元中提交，包含状态、预扣明细、库存、流水、Outbox 与审计记录。
 
+状态定义（全仓库统一）：`implemented` 代码已实现 · `tested` 测试已执行通过 · `verified` 有可复查真实环境验证证据 · `planned` 尚未实现。
+
+认证边界（Demo 语义，不等于生产认证）：`OrderHttpServer` 默认 `TEST_HEADER` 模式，`X-User-Id` 是**测试身份注入**（客户端可伪造，不能描述为已完成真实认证）；`setIdentityMode(TRUSTED_PRINCIPAL)` 只接受认证层注入的 `X-Authenticated-User`。内部端点 `/api/internal/**` 由 `setInternalToken` 校验（未配置时仅允许回环访问）。
+
 ## 当前代码
 
 [代码入口](code/README.md)：保留基础规则 `OrderLifecycleDemo.java`，并新增 `order.domain`、`order.infrastructure`、`order.application`、`order.interfaces`、`order.app` 分层工程，统一脚本 `run_examples.py` 全部编译运行通过。

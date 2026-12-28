@@ -16,6 +16,13 @@ public final class SeckillModels {
 
     public enum OrderStatus { WAIT_PAY, PAID, CANCELLED }
 
+    /**
+     * 跨系统释放状态（DB 事务内先落库，Redis 归还后再推进）：
+     * NONE → DB_RELEASE_COMMITTED（DB 已取消并记流水）→ REDIS_RELEASE_PENDING（Redis 归还失败待重试）
+     * → REDIS_RELEASED（Redis 归还完成）。恢复/对账只认状态，不凭 DB 流水推断 Redis 已完成。
+     */
+    public enum ReleaseState { NONE, DB_RELEASE_COMMITTED, REDIS_RELEASE_PENDING, REDIS_RELEASED }
+
     /** 对外返回语义（§4.3）。 */
     public enum ReserveCode { QUEUING, SOLD_OUT, ALREADY_JOINED, REQUEST_CONFLICT, ACTIVITY_CLOSED, RATE_LIMITED, SYSTEM_BUSY }
 
@@ -81,6 +88,8 @@ public final class SeckillModels {
         public final long expireAtMs;
         public OrderStatus status;
         public int version;
+        /** Redis 归还归属状态：跨系统恢复依据（不能只看 DB 流水）。 */
+        public ReleaseState releaseState = ReleaseState.NONE;
 
         public Order(String orderNo, String reservationNo, long activityId, String userId, int quantity, long expireAtMs) {
             this.orderNo = orderNo;
@@ -106,7 +115,10 @@ public final class SeckillModels {
     public record ReconcileEntry(String diffType, String bizKey, int rounds, int status, String expect, String actual,
                                  long watermark, long firstSeenAtMs) {}
 
-    public enum DiffType { RESERVATION_TIMEOUT, ORDER_MISSING, CONFIRM_MISSING, RELEASE_MISSING, STOCK_TOTAL_MISMATCH }
+    public enum DiffType { RESERVATION_TIMEOUT, ORDER_MISSING, CONFIRM_MISSING, RELEASE_MISSING,
+        /** 订单已 CANCELLED 且 DB 流水已写，但 Redis 归还状态未到 REDIS_RELEASED（跨系统释放挂起）。 */
+        REDIS_RELEASE_PENDING,
+        STOCK_TOTAL_MISMATCH }
 
     /**
      * Redis 预扣适配器端口：返回码与 docs/03 §3.6 Lua 保持一致：

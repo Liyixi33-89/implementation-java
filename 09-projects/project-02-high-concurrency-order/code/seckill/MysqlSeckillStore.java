@@ -79,9 +79,17 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
                      "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sk_activity'")) {
             rs.next();
             if (rs.getInt(1) > 0) {
-                // 兼容旧库：补齐后加的序列表
+                // 兼容旧库：补齐后加的序列表与 release_state 列
                 try (Statement st2 = conn.createStatement()) {
                     st2.execute("CREATE TABLE IF NOT EXISTS sk_seq (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                    try (ResultSet c = st2.executeQuery(
+                            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() " +
+                                    "AND table_name='sk_orders' AND column_name='release_state'")) {
+                        c.next();
+                        if (c.getInt(1) == 0) {
+                            st2.execute("ALTER TABLE sk_orders ADD COLUMN release_state VARCHAR(24) NOT NULL DEFAULT 'NONE'");
+                        }
+                    }
                 }
                 conn.commit();
                 return;
@@ -433,13 +441,110 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
 
     private Order findOrderByReservation(String reservationNo) {
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT order_no, reservation_no, activity_id, user_id, quantity, expire_at_ms, status, version FROM sk_orders WHERE reservation_no=?")) {
+                "SELECT order_no, reservation_no, activity_id, user_id, quantity, expire_at_ms, status, version, release_state FROM sk_orders WHERE reservation_no=?")) {
             ps.setString(1, reservationNo);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? mapOrder(rs) : null;
             }
         } catch (SQLException e) {
             throw new IllegalStateException("读取订单失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 支付 + 支付事件 Outbox 同事务提交：状态、库存、流水、Outbox 全部在同一本地事务内，
+     * 进程在任意点崩溃都不会出现「订单已 PAID 但事件缺失」。
+     */
+    @Override
+    public void payWithEvent(String orderNo, long nowMs, String eventId, String eventType, int version) {
+        tx("payWithEvent", () -> {
+            Order o = order(orderNo);
+            if (o == null) throw new IllegalStateException("订单不存在: " + orderNo);
+            if (o.status == OrderStatus.PAID) {
+                addOutboxLocked(eventId, orderNo, eventType, version); // 幂等补写（INSERT IGNORE）
+                conn.commit();
+                return null;
+            }
+            if (o.status != OrderStatus.WAIT_PAY) throw new IllegalStateException("订单状态不可支付: " + o.status);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE sk_orders SET status='PAID', version=version+1 WHERE order_no=? AND status='WAIT_PAY' AND version=?")) {
+                ps.setString(1, orderNo);
+                ps.setInt(2, o.version);
+                if (ps.executeUpdate() != 1) throw new IllegalStateException("订单状态不可支付: " + o.status);
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE sk_activity SET locked=locked-?, sold=sold+? WHERE activity_id=? AND locked>=?")) {
+                ps.setInt(1, o.quantity);
+                ps.setInt(2, o.quantity);
+                ps.setLong(3, o.activityId);
+                ps.setInt(4, o.quantity);
+                if (ps.executeUpdate() != 1) throw new IllegalStateException("DB locked 不足");
+            }
+            addFlow("CONFIRM", o.reservationNo, o.activityId, o.quantity, 0, -o.quantity, o.quantity, nowMs);
+            addOutboxLocked(eventId, orderNo, eventType, version);
+            conn.commit();
+            return null;
+        });
+    }
+
+    /**
+     * 取消 + 取消事件 Outbox 同事务提交，并把 release_state 置为 DB_RELEASE_COMMITTED。
+     * Redis 归还发生在事务之后（跨系统），失败时状态停在 DB_RELEASE_COMMITTED，
+     * 由 recover()/reconcile() 按稳定 release id 幂等重试。
+     */
+    @Override
+    public void cancelWithEvent(String orderNo, long nowMs, String eventId, String eventType, int version) {
+        tx("cancelWithEvent", () -> {
+            Order o = order(orderNo);
+            if (o == null) throw new IllegalStateException("订单不存在: " + orderNo);
+            if (o.status != OrderStatus.CANCELLED) {
+                if (o.status != OrderStatus.WAIT_PAY) throw new IllegalStateException("订单状态不可取消: " + o.status);
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE sk_orders SET status='CANCELLED', version=version+1, release_state='DB_RELEASE_COMMITTED' " +
+                                "WHERE order_no=? AND status='WAIT_PAY' AND version=?")) {
+                    ps.setString(1, orderNo);
+                    ps.setInt(2, o.version);
+                    if (ps.executeUpdate() != 1) throw new IllegalStateException("订单状态不可取消: " + o.status);
+                }
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE sk_activity SET locked=locked-?, available=available+? WHERE activity_id=? AND locked>=?")) {
+                    ps.setInt(1, o.quantity);
+                    ps.setInt(2, o.quantity);
+                    ps.setLong(3, o.activityId);
+                    ps.setInt(4, o.quantity);
+                    if (ps.executeUpdate() != 1) throw new IllegalStateException("DB locked 不足");
+                }
+                addFlow("RELEASE", o.reservationNo, o.activityId, o.quantity, o.quantity, -o.quantity, 0, nowMs);
+            }
+            addOutboxLocked(eventId, orderNo, eventType, version);
+            conn.commit();
+            return null;
+        });
+    }
+
+    @Override
+    public void markReleaseState(String orderNo, ReleaseState state) {
+        tx("markReleaseState", () -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE sk_orders SET release_state=? WHERE order_no=?")) {
+                ps.setString(1, state.name());
+                ps.setString(2, orderNo);
+                if (ps.executeUpdate() != 1) throw new IllegalStateException("订单不存在: " + orderNo);
+            }
+            conn.commit();
+            return null;
+        });
+    }
+
+    /** 事务内写 Outbox（INSERT IGNORE 幂等）；调用方负责 commit。 */
+    private void addOutboxLocked(String eventId, String aggregateId, String eventType, int version) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT IGNORE INTO sk_outbox(event_id, aggregate_id, event_type, aggregate_version, status, owner, lease_until_ms, retry_count) VALUES (?,?,?,?,'PENDING',NULL,0,0)")) {
+            ps.setString(1, eventId);
+            ps.setString(2, aggregateId);
+            ps.setString(3, eventType);
+            ps.setInt(4, version);
+            ps.executeUpdate();
         }
     }
 
@@ -478,7 +583,8 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
             if (o.status == OrderStatus.CANCELLED) { conn.commit(); return null; }
             if (o.status != OrderStatus.WAIT_PAY) throw new IllegalStateException("订单状态不可取消: " + o.status);
             try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE sk_orders SET status='CANCELLED', version=version+1 WHERE order_no=? AND status='WAIT_PAY' AND version=?")) {
+                    "UPDATE sk_orders SET status='CANCELLED', version=version+1, release_state='DB_RELEASE_COMMITTED' " +
+                            "WHERE order_no=? AND status='WAIT_PAY' AND version=?")) {
                 ps.setString(1, orderNo);
                 ps.setInt(2, o.version);
                 if (ps.executeUpdate() != 1) throw new IllegalStateException("订单状态不可取消: " + o.status);
@@ -501,7 +607,7 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
     public Order order(String orderNo) {
         synchronized (lock()) {
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT order_no, reservation_no, activity_id, user_id, quantity, expire_at_ms, status, version FROM sk_orders WHERE order_no=?")) {
+                    "SELECT order_no, reservation_no, activity_id, user_id, quantity, expire_at_ms, status, version, release_state FROM sk_orders WHERE order_no=?")) {
                 ps.setString(1, orderNo);
                 try (ResultSet rs = ps.executeQuery()) {
                     return rs.next() ? mapOrder(rs) : null;
@@ -518,7 +624,7 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
             List<Order> list = new ArrayList<>();
             try (Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery(
-                         "SELECT order_no, reservation_no, activity_id, user_id, quantity, expire_at_ms, status, version FROM sk_orders ORDER BY order_no")) {
+                         "SELECT order_no, reservation_no, activity_id, user_id, quantity, expire_at_ms, status, version, release_state FROM sk_orders ORDER BY order_no")) {
                 while (rs.next()) list.add(mapOrder(rs));
             } catch (SQLException e) {
                 throw new IllegalStateException("读取订单列表失败: " + e.getMessage(), e);
@@ -532,6 +638,8 @@ public final class MysqlSeckillStore implements SeckillStorePort, AutoCloseable 
                 rs.getInt(5), rs.getLong(6));
         o.status = OrderStatus.valueOf(rs.getString(7));
         o.version = rs.getInt(8);
+        String state = rs.getString(9);
+        o.releaseState = state == null ? ReleaseState.NONE : ReleaseState.valueOf(state);
         return o;
     }
 

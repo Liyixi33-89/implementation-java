@@ -2,11 +2,12 @@
 
 结果口径（PASS / SKIP / FAIL 分开统计，互不混算）：
 - PASS：真实执行且输出 `PASS <main>:` 标记（零依赖示例 = 规则/模型验证通过；带 jar 的示例 = 真实集成通过）。
-- SKIP：示例自身输出 `SKIP <main>:` —— 运行环境缺依赖（本地 jar / MySQL / Redis / RocketMQ / 拓扑未启动），
-  只做了离线模型或 Schema 检查。SKIP 不计入 PASS。
-- FAIL：编译/运行失败、超时、或缺少 PASS 标记；退出码非 0。
+- SKIP：环境依赖缺失（本地 jar / MySQL / Redis / RocketMQ / 拓扑未启动），**未执行真实集成**；
+  缺 jar 时仍会尝试「无 jar 编译 + 运行示例自带的离线校验」，能跑出 SKIP/PASS 标记才算 SKIP，
+  编译不过/没跑出标记的记 FAIL（不能因为缺 jar 就默认它离线校验通过）。
+- FAIL：编译/运行失败、超时、或缺少 PASS/SKIP 标记；退出码非 0。
 
-带 `jars` 字段的示例依赖本地 m2 仓库（不联网下载）；jar 缺失时同样记为 SKIP。
+带 `jars` 字段的示例依赖本地 m2 仓库（不联网下载）；jar 缺失时按上述规则处理。
 默认退出码：无 FAIL 即 0（离线开发友好）。传 `--strict` 时任何 SKIP 也视为失败，用于「必须真实跑过」的门禁。
 """
 from __future__ import annotations
@@ -54,6 +55,28 @@ def classify(main: str, stdout: str) -> str:
     return 'FAIL'
 
 
+def offline_try(example: dict, output: Path, missing: list[str]) -> tuple[str, str]:
+    """缺 jar 时：先尝试无 jar 编译 + 运行示例自带的离线校验。
+
+    返回 (verdict, detail)：verdict 为 'SKIP'（离线校验跑通）或 'FAIL'（编译不过/没跑出标记）。
+    说明：有些示例直接 import 第三方类（如 RocketMQ），无 jar 无法编译 —— 这属于「依赖缺失无法离线校验」，
+    记 SKIP 并在输出里标明，不能算 PASS。
+    """
+    main_class = example['main']
+    try:
+        run(['javac', '--release', '21', '-encoding', 'UTF-8', '-d', str(output),
+             str(ROOT / example['path'])], timeout=60)
+        result = run(['java', '-cp', str(output), main_class], timeout=60)
+        verdict = classify(main_class, result.stdout)
+        return ('SKIP' if verdict != 'FAIL' else 'FAIL'), result.stdout.strip()
+    except (RuntimeError, subprocess.TimeoutExpired, OSError) as error:
+        message = str(error)
+        # 无 jar 无法编译（第三方 import 缺失）：依赖缺失，记 SKIP 并明确原因
+        if 'package' in message and 'does not exist' in message:
+            return 'SKIP', f'无 jar 无法编译（第三方类缺失），未执行离线校验: {main_class}'
+        return 'FAIL', f'离线校验失败: {message}'
+
+
 def main() -> int:
     strict = '--strict' in sys.argv[1:]
     if not shutil.which('java') or not shutil.which('javac'):
@@ -70,8 +93,14 @@ def main() -> int:
             main_class = example['main']
             jars, missing = resolve_jars(example)
             if missing:
-                skipped.append(main_class)
-                print(f'SKIP {main_class}: 缺少本地 jar: {", ".join(missing)}')
+                verdict, detail = offline_try(example, output, missing)
+                print(f'{verdict} {main_class}: 缺少本地 jar: {", ".join(missing)}')
+                if detail:
+                    print('  ' + detail.replace('\n', '\n  '))
+                if verdict == 'FAIL':
+                    failed.append(main_class)
+                else:
+                    skipped.append(main_class)
                 continue
             cp = os.pathsep.join([str(output)] + jars)
             is_third_party = bool(jars)
@@ -96,7 +125,7 @@ def main() -> int:
     total = len(manifest['examples'])
     print(f'SUMMARY examples={total} PASS={len(passed)} SKIP={len(skipped)} FAIL={len(failed)}')
     if skipped:
-        print('  SKIPPED (离线降级，未执行真实集成): ' + ', '.join(skipped))
+        print('  SKIPPED (离线降级或依赖缺失，未执行真实集成): ' + ', '.join(skipped))
     if failed:
         print('  FAILED: ' + ', '.join(failed))
     if strict and skipped:

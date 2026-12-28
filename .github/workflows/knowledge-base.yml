@@ -28,3 +28,6 @@ jobs:
 
       - name: Gate negative tests
         run: python -B scripts/test_validate_kb.py
+
+      - name: Rule contracts
+        run: python -B scripts/test_rule_contracts.py

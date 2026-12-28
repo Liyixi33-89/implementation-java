@@ -131,6 +131,12 @@ public final class SeckillGateway implements AutoCloseable {
         return m.find() ? m.group(1) : null;
     }
 
+    /** 单维度限流判断：阈值 <= 0 或 key 为空视为不启用（放行）；否则按阈值判断。 */
+    private boolean allowDimension(String key, int limitPerSecond) {
+        if (limitPerSecond <= 0 || key == null || key.isEmpty()) return true;
+        return allow(key, limitPerSecond);
+    }
+
     /** 按维度限流：rateLimiter 支持按 key 时用它，否则用本地窗口（每 key 独立计数，阈值 = limitPerSecond）。 */
     private boolean allow(String key) {
         return allow(key, rateLimitPerSecond);
@@ -303,15 +309,12 @@ public final class SeckillGateway implements AutoCloseable {
             }
             String clientIp = extractClientIp(ex);
             String path = normalizePath(ex.getRequestURI().getPath());
-            // 限流顺序：按接口维度 → 按活动维度 → 按用户维度 → 按 IP 维度 → 全局限流兜底
-            int perPath = pathLimit(path);
-            boolean perPathOk = perPath <= 0 || allow("path:" + path, perPath);
-            int perActivity = activityId == null ? 0 : activityLimit(activityId);
-            boolean perActivityOk = perActivity <= 0 || allow("act:" + activityId, perActivity);
-            boolean perUserOk = userId == null || userId.isEmpty() || allow(userId);
-            boolean perIpOk = rateLimitPerIp <= 0 || clientIp == null
-                    || allow("ip:" + clientIp, rateLimitPerIp);
-            if (!perPathOk || !perActivityOk || !perUserOk || !perIpOk || !allow()) {
+            // 限流按维度顺序短路：前一个维度拒绝后不再消耗后续维度的令牌（否则被拒请求也会吃掉用户/IP/全局额度）
+            if (!allowDimension("path:" + path, pathLimit(path))
+                    || !(activityId == null || allowDimension("act:" + activityId, activityLimit(activityId)))
+                    || !allowDimension(userId, rateLimitPerSecond)
+                    || !allowDimension(clientIp == null ? null : "ip:" + clientIp, rateLimitPerIp)
+                    || !allow()) {
                 totalRateLimited.incrementAndGet();
                 send(ex, 429, "{\"code\":\"RATE_LIMITED\",\"layer\":\"gateway\"}");
                 return;

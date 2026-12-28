@@ -49,6 +49,8 @@ CREATE TABLE sk_orders (
     expire_at_ms   BIGINT       NOT NULL,
     status         VARCHAR(16)  NOT NULL,
     version        INT          NOT NULL,
+    -- 跨系统 Redis 归还状态（NONE / DB_RELEASE_COMMITTED / REDIS_RELEASE_PENDING / REDIS_RELEASED）
+    release_state  VARCHAR(24)  NOT NULL DEFAULT 'NONE',
     UNIQUE KEY uk_sk_order_resv (reservation_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

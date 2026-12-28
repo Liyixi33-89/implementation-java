@@ -37,4 +37,8 @@
 
 **已覆盖（安全边界 + 本地窗口清理）**：`GatewaySecurityBoundaryDemo`（强制认证下无 `X-Authenticated-User` → 401；伪造 `X-Forwarded-For` 不换桶；可信代理才解析 XFF；本地限流窗口 TTL 清理 2000 条 → 1 条）。
 
+**已覆盖（取消后 Redis 释放恢复 + 同事务 Outbox）**：`CancelOutboxConsistencyDemo`（Redis 归还失败 → releaseState=REDIS_RELEASE_PENDING、DB 流水已存在；recover() 补归还 available 3→5 且幂等；pay/cancel 与事件同事务、重复调用不重复写事件）。
+
+**已覆盖（多维限流短路 + Redis 故障策略）**：`GatewayDimensionShortCircuitDemo`（接口维度拒绝后不再消耗用户/IP 桶；Redis 不可用时 ALLOW/DENY/FALLBACK_LOCAL 三策略，默认 DENY fail-closed）。
+
 **尚未覆盖**：限流桶按任意业务 key 配置化、真实认证授权层（planned）。

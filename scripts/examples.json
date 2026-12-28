@@ -137,6 +137,8 @@
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/GatewayPerPathRateLimitDemo.java", "main": "seckill.GatewayPerPathRateLimitDemo", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/GatewayActivityLimitAndConsistencyDemo.java", "main": "seckill.GatewayActivityLimitAndConsistencyDemo", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/GatewaySecurityBoundaryDemo.java", "main": "seckill.GatewaySecurityBoundaryDemo", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/CancelOutboxConsistencyDemo.java", "main": "seckill.CancelOutboxConsistencyDemo", "project": "project-02-high-concurrency-order"},
+    {"path": "09-projects/project-02-high-concurrency-order/code/seckill/GatewayDimensionShortCircuitDemo.java", "main": "seckill.GatewayDimensionShortCircuitDemo", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/GatewaySharedRateLimitDemo.java", "main": "seckill.GatewaySharedRateLimitDemo", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/GatewayPerUserRateLimitDemo.java", "main": "seckill.GatewayPerUserRateLimitDemo", "project": "project-02-high-concurrency-order"},
     {"path": "09-projects/project-02-high-concurrency-order/code/seckill/GatewayDemo.java", "main": "seckill.GatewayDemo", "project": "project-02-high-concurrency-order"},

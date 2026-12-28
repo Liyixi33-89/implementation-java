@@ -41,6 +41,8 @@
 | 按接口限流 | [GatewayPerPathRateLimitDemo.java](seckill/GatewayPerPathRateLimitDemo.java) | `/seckill/reserve` 限 3/秒：8 次（不同用户+IP）→ 3 通过 5 拒绝；`?query` 与尾斜杠归一化后同桶（429）；1.2s 后恢复 |
 | 按活动限流 + 严格一致性 | [GatewayActivityLimitAndConsistencyDemo.java](seckill/GatewayActivityLimitAndConsistencyDemo.java) | 活动 500 限 2/秒 → 4 次 2 通过 2 拒绝，活动 501 同期 4 次全通过；严格一致性开：缓存过期(2) vs 注册中心(1) 时以注册中心为准并计入 `cacheMismatches` |
 | 安全边界 + 窗口清理 | [GatewaySecurityBoundaryDemo.java](seckill/GatewaySecurityBoundaryDemo.java) | 开启强制认证后无 `X-Authenticated-User` → 401；伪造 `X-Forwarded-For` 不换桶（仅在可信代理内才解析）；本地限流窗口 TTL 清理（2000 条 → 1 条） |
+| 取消恢复 + 同事务 Outbox | [CancelOutboxConsistencyDemo.java](seckill/CancelOutboxConsistencyDemo.java) | Redis 归还失败 → `releaseState=REDIS_RELEASE_PENDING`；`recover()` 补归还（3→5，幂等）；支付/取消与事件同事务 |
+| 限流短路 + Redis 故障策略 | [GatewayDimensionShortCircuitDemo.java](seckill/GatewayDimensionShortCircuitDemo.java) | 接口维度拒绝后不再消耗下游桶；Redis 不可用时 ALLOW/DENY/FALLBACK_LOCAL（默认 DENY） |
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
@@ -246,6 +248,14 @@ java -cp "$d;$jar" seckill.RegistryMysqlPersistDemo
 - `setStrictConsistency(true)`：路由前比对订阅缓存与注册中心健康列表，不一致以注册中心为准并计入 `cacheMismatches`（`/gateway/stats` 可见）。
 - 实测（`GatewayActivityLimitAndConsistencyDemo`）：`ACTIVITY-LIMIT 500 -> ok=2 limited=2 | 501 ok=4`；`CONSISTENCY strict=off cacheMismatches=0` → `strict=on cacheMismatches=3`。
 - ⚠️ `RegistryWatcher.close()` 不调 `HttpURLConnection.disconnect()`/`InputStream.close()`（chunked 流上会阻塞到服务端结束响应，实测把 1.8s 的用例拖到 31s 超时）→ 改为短读超时（500ms）循环 + `running` 标志，退出耗时 < 0.5s。
+
+## 跨系统释放与同事务 Outbox（P0 修复）
+
+- **取消后 Redis 归属**：`Order.releaseState` 状态机 `NONE → DB_RELEASE_COMMITTED → REDIS_RELEASE_PENDING → REDIS_RELEASED`。
+  DB 取消 + 取消事件 Outbox 同事务提交；Redis 归还失败停在 `REDIS_RELEASE_PENDING`，`recover()` 按稳定 release id（`releaseReceiptKey(activityId, orderNo)`）幂等重试，`reconcile()` 登记 `REDIS_RELEASE_PENDING` 差异并两轮确认后重试；**不凭 DB 流水判定 Redis 已归还**。
+- **支付/取消与 Outbox 同事务**：`payWithEvent` / `cancelWithEvent` 在同一本地事务写状态、库存、流水与 Outbox 事件，消除「状态已提交、事件缺失」双写窗口。
+- **限流短路**：`handleReserve` 按 接口 → 活动 → 用户 → IP → 全局 顺序判断，前序维度拒绝后不再消耗后续桶。
+- **Redis 限流故障策略**：`RedisTokenBucketRateLimiter.setFailurePolicy(ALLOW|DENY|FALLBACK_LOCAL)`，默认 `DENY`（fail-closed）；降级次数可观测。
 
 ## 安全边界（生产化前需注意）
 

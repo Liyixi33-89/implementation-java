@@ -36,14 +36,32 @@ import java.util.regex.Pattern;
 /**
  * 零第三方依赖真实 HTTP 服务端（JDK 21 HttpServer + 有界线程池）：
  * 暴露订单、库存、Outbox 中继与对账端点，并由内建 main 通过 HttpClient 跑端到端闭环验证。
+ *
+ * ⚠️ 认证边界（教学 Demo 语义，不等于生产认证）：
+ * HTTP Request → Authentication → Authenticated Principal → OrderApplication → OrderStore。
+ * 默认 {@code identityMode = TEST_HEADER}：X-User-Id 只是「测试身份注入」，客户端可以伪造，绝不能当作已认证；
+ * 生产/联调应开启 {@code setIdentityMode(TRUSTED_PRINCIPAL)}，只接受认证层注入的
+ * {@code X-Authenticated-User}（且可加 {@code setRequiredPrincipalPrefix} 约束），
+ * 或在反向代理层完成认证后由网关覆写该头。
+ *
+ * 内部管理端点（/api/internal/**）：默认要求 {@code X-Internal-Token} 等于配置的内部令牌；
+ * 未配置令牌时仅允许回环访问（127.0.0.1），经代理暴露必须配置令牌或网络隔离。
  */
 public final class OrderHttpServer implements AutoCloseable {
     private static final Pattern STRING_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*\"([^\"]*)\"");
     private static final Pattern INT_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*(-?\\d+)");
 
+    /** 身份来源模式：TEST_HEADER = 测试注入（X-User-Id，可伪造）；TRUSTED_PRINCIPAL = 仅认证层注入。 */
+    public enum IdentityMode { TEST_HEADER, TRUSTED_PRINCIPAL }
+
     private final OrderApplication app;
     private final HttpServer server;
     private final ExecutorService workers;
+    private volatile IdentityMode identityMode = IdentityMode.TEST_HEADER;
+    /** 内部管理端点令牌；为空表示只允许回环访问。 */
+    private volatile String internalToken = "";
+    /** 可信身份头（由认证层/网关覆写）；默认 X-Authenticated-User。 */
+    private volatile String principalHeader = "X-Authenticated-User";
 
     public OrderHttpServer(OrderApplication app, int port, int maxThreads, int queueCapacity) throws IOException {
         this.app = app;
@@ -80,12 +98,39 @@ public final class OrderHttpServer implements AutoCloseable {
         }
     }
 
+    public void setIdentityMode(IdentityMode mode) { this.identityMode = mode == null ? IdentityMode.TEST_HEADER : mode; }
+    public void setInternalToken(String token) { this.internalToken = token == null ? "" : token; }
+    public void setPrincipalHeader(String header) { this.principalHeader = header == null || header.isBlank() ? "X-Authenticated-User" : header; }
+    public IdentityMode identityMode() { return identityMode; }
+
+    /**
+     * 解析请求身份（认证边界）：TRUSTED_PRINCIPAL 只认认证层注入的 principal 头；
+     * TEST_HEADER 才回退到 X-User-Id（测试身份注入，可被客户端伪造）。
+     */
+    private String resolvePrincipal(HttpExchange exchange) {
+        String authenticated = exchange.getRequestHeaders().getFirst(principalHeader);
+        if (authenticated != null && !authenticated.isBlank()) return authenticated.trim();
+        if (identityMode == IdentityMode.TRUSTED_PRINCIPAL) return null; // 未认证 → 调用方返回 401
+        return exchange.getRequestHeaders().getFirst("X-User-Id");
+    }
+
+    /** 内部管理端点鉴权：配置了令牌则必须匹配；未配置则仅允许回环地址访问。 */
+    private boolean internalAllowed(HttpExchange exchange) {
+        String expected = internalToken;
+        if (!expected.isEmpty()) {
+            String provided = exchange.getRequestHeaders().getFirst("X-Internal-Token");
+            return expected.equals(provided);
+        }
+        return exchange.getRemoteAddress() != null && exchange.getRemoteAddress().getAddress() != null
+                && exchange.getRemoteAddress().getAddress().isLoopbackAddress();
+    }
+
     private void handleOrders(HttpExchange exchange) throws IOException {
         String traceId = traceId(exchange);
         try {
             String path = exchange.getRequestURI().getPath();
             String method = exchange.getRequestMethod();
-            String userId = exchange.getRequestHeaders().getFirst("X-User-Id");
+            String userId = resolvePrincipal(exchange);
             if ("POST".equals(method) && "/api/orders".equals(path)) {
                 String requestId = exchange.getRequestHeaders().getFirst("Idempotency-Key");
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -145,6 +190,10 @@ public final class OrderHttpServer implements AutoCloseable {
 
     private void handleRelay(HttpExchange exchange) throws IOException {
         String traceId = traceId(exchange);
+        if (!internalAllowed(exchange)) {
+            sendJson(exchange, 403, traceId, "{\"code\":\"FORBIDDEN\",\"message\":\"内部端点需要鉴权\"}");
+            return;
+        }
         if (!"POST".equals(exchange.getRequestMethod())) {
             sendJson(exchange, 405, traceId, "{\"code\":\"METHOD_NOT_ALLOWED\"}");
             return;
@@ -158,6 +207,10 @@ public final class OrderHttpServer implements AutoCloseable {
 
     private void handleReconcile(HttpExchange exchange) throws IOException {
         String traceId = traceId(exchange);
+        if (!internalAllowed(exchange)) {
+            sendJson(exchange, 403, traceId, "{\"code\":\"FORBIDDEN\",\"message\":\"内部端点需要鉴权\"}");
+            return;
+        }
         List<String> diffs = app.reconcile();
         sendJson(exchange, 200, traceId, "{\"diffCount\":" + diffs.size() + ",\"ok\":" + diffs.isEmpty() + "}");
     }
@@ -331,12 +384,44 @@ public final class OrderHttpServer implements AutoCloseable {
                 HttpResponse<String> skuRes = get(client, base + "/api/skus/sku-book", null);
                 check(skuRes.statusCode() == 200 && skuRes.body().contains("\"available\":0"), "库存应已售罄/预扣完: " + skuRes.body());
             }
-            System.out.println("PASS order.interfaces.OrderHttpServer: HTTP 401/400/201/200/403/409/422, pay-cancel race, outbox, reconcile");
+
+            // 8) 认证边界：TRUSTED_PRINCIPAL 下伪造 X-User-Id 无效（401）；带认证头才通过
+            store.seedSku("sku-auth", 100, 5); // 独立 sku，避免受前面售罄影响
+            HttpClient secureClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+            try (OrderHttpServer secure = new OrderHttpServer(app, 0, 16, 128)) {
+                secure.setIdentityMode(OrderHttpServer.IdentityMode.TRUSTED_PRINCIPAL);
+                secure.setInternalToken("internal-secret");
+                secure.start();
+                String sbase = "http://127.0.0.1:" + secure.port();
+                HttpClient client = secureClient;
+                HttpResponse<String> spoof = post(client, sbase + "/api/orders", "victim", "k-spoof",
+                        "{\"sku\":\"sku-auth\",\"quantity\":1}");
+                check(spoof.statusCode() == 401, "TRUSTED_PRINCIPAL 下伪造 X-User-Id 应 401: " + spoof.statusCode());
+                HttpResponse<String> authed = send(client, sbase + "/api/orders", "POST",
+                        "{\"sku\":\"sku-auth\",\"quantity\":1}", Map.of("X-Authenticated-User", "alice", "Idempotency-Key", "k-auth"));
+                check(authed.statusCode() == 201, "带认证层 principal 应 201: " + authed.statusCode());
+                // 内部端点：缺令牌 403，带令牌 200
+                HttpResponse<String> denied = send(client, sbase + "/api/internal/reconcile", "GET", "", Map.of());
+                check(denied.statusCode() == 403, "无内部令牌应 403: " + denied.statusCode());
+                HttpResponse<String> allowed = send(client, sbase + "/api/internal/reconcile", "GET", "",
+                        Map.of("X-Internal-Token", "internal-secret"));
+                check(allowed.statusCode() == 200, "带内部令牌应 200: " + allowed.statusCode());
+            }
+            System.out.println("PASS order.interfaces.OrderHttpServer: HTTP 401/400/201/200/403/409/422, pay-cancel race, outbox, reconcile, auth boundary");
         } finally {
             Files.walk(tempDir).sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
                 try { Files.deleteIfExists(p); } catch (IOException ignored) {}
             });
         }
+    }
+
+    private static HttpResponse<String> send(HttpClient client, String url, String method, String body,
+                                             Map<String, String> headers) throws IOException, InterruptedException {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(3));
+        if ("GET".equals(method)) builder.GET();
+        else builder.POST(HttpRequest.BodyPublishers.ofString(body == null ? "" : body));
+        headers.forEach(builder::header);
+        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static HttpResponse<String> post(HttpClient client, String url, String userId, String idemKey, String body)

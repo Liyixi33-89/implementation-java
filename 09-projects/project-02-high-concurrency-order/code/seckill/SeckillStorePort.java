@@ -42,6 +42,21 @@ public interface SeckillStorePort {
 
     void cancel(String orderNo, long nowMs);
 
+    /**
+     * 支付 + 支付事件 Outbox 在同一本地事务内提交（消除「状态已提交、事件未写」的双写窗口）。
+     * 幂等：重复支付不重复写事件（event_id 主键 / INSERT IGNORE）。
+     */
+    void payWithEvent(String orderNo, long nowMs, String eventId, String eventType, int version);
+
+    /**
+     * 取消 + 取消事件 Outbox 同事务提交，并把订单 releaseState 置为 DB_RELEASE_COMMITTED。
+     * Redis 归还在事务之后另行执行（跨系统，不能进同一事务），失败由恢复任务按稳定 release id 幂等重试。
+     */
+    void cancelWithEvent(String orderNo, long nowMs, String eventId, String eventType, int version);
+
+    /** 推进 Redis 归还状态（DB_RELEASE_COMMITTED → REDIS_RELEASE_PENDING → REDIS_RELEASED）。 */
+    void markReleaseState(String orderNo, ReleaseState state);
+
     Order order(String orderNo);
 
     List<Order> orders();
