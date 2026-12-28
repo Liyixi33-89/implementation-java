@@ -36,6 +36,8 @@ public final class ConfigStore {
     private final List<AuditEntry> audits = new ArrayList<>();
     /** 重放时被截断的残缺尾记录（诊断用）。 */
     private volatile boolean truncatedOnLoad;
+    /** WAL 持久化结果不确定（部分写入/force 失败）后置 true：fail-stop，拒绝后续写入。 */
+    private volatile boolean walBroken;
 
     public ConfigStore(Path walFile) {
         this.walFile = walFile;
@@ -47,15 +49,19 @@ public final class ConfigStore {
     /** 上次加载是否丢弃了残缺尾记录。 */
     public boolean truncatedOnLoad() { return truncatedOnLoad; }
 
+    /** WAL 持久化结果不确定后是否为 fail-stop（拒绝继续写入）。 */
+    public boolean walBroken() { return walBroken; }
+
     public ConfigEntry create(String key, ConfigType type, String initialValue, String operator, long nowMs) {
         if (key == null || key.isBlank()) throw new IllegalArgumentException("key 不能为空");
         synchronized (lock) {
+            ensureWritable();
             if (configs.containsKey(key)) throw new IllegalStateException("配置已存在: " + key);
             ConfigEntry entry = new ConfigEntry(key, type, initialValue); // 先校验（不合法不写 WAL）
             appendWal("CREATE", key, type.name(), initialValue, operator, String.valueOf(nowMs));
             configs.put(key, entry);                                       // WAL 成功后才改内存
             audits.add(new AuditEntry(key, -1, 0, operator, "CREATE", "", nowMs));
-            return entry;
+            return entry.snapshot(); // 不泄露内部可变对象（否则调用方可绕过版本控制/审计/WAL）
         }
     }
 
@@ -78,6 +84,7 @@ public final class ConfigStore {
     public ConfigVersion publish(String key, long expectedVersion, String operator, String newValue,
                                  String comment, long nowMs) {
         synchronized (lock) {
+            ensureWritable();
             ConfigEntry entry = configs.get(key);
             if (entry == null) throw new ConfigNotFoundException("配置不存在: " + key);
             if (entry.currentVersion != expectedVersion) {
@@ -104,6 +111,7 @@ public final class ConfigStore {
     public ConfigVersion rollback(String key, long expectedVersion, long targetVersion, String operator,
                                   String comment, long nowMs) {
         synchronized (lock) {
+            ensureWritable();
             ConfigEntry entry = configs.get(key);
             if (entry == null) throw new ConfigNotFoundException("配置不存在: " + key);
             if (entry.currentVersion != expectedVersion) {
@@ -150,12 +158,20 @@ public final class ConfigStore {
 
     // ---- WAL ----
 
-    /** 写 WAL：字段 base64 编码（避免制表符/换行破坏原值），循环写完整 buffer。 */
+    /**
+     * 写 WAL：字段 base64 编码（避免制表符/换行破坏原值），循环写完整 buffer。
+     *
+     * 持久化结果不确定（CFG-014）：如果**写入了部分字节或 force() 失败**，调用方收到失败、
+     * 内存也不更新，但文件里可能已经留下完整/半条记录 → 重启后可能被重放成功（与调用方看到的失败矛盾）。
+     * 处理：一旦写入/force 失败，把 store 标记为不可继续写入（fail-stop），后续写操作直接拒绝，
+     * 必须先重启（重放修复残缺尾记录）再继续，避免「失败请求后又被重放」的不确定窗口。
+     */
     private void appendWal(String op, String... fields) {
         if (walFile == null) return;
         StringBuilder sb = new StringBuilder(op);
         for (String f : fields) sb.append('\t').append(encode(f));
         byte[] bytes = (sb + "\n").getBytes(StandardCharsets.UTF_8);
+        boolean wroteAny = false;
         try {
             if (walFile.getParent() != null) Files.createDirectories(walFile.getParent());
             try (FileChannel ch = FileChannel.open(walFile, StandardOpenOption.CREATE,
@@ -164,11 +180,21 @@ public final class ConfigStore {
                 while (buf.hasRemaining()) {
                     int n = ch.write(buf); // FileChannel.write 单次调用不保证写完整个 buffer
                     if (n <= 0) throw new IllegalStateException("WAL 写入未推进（磁盘满/只读？）");
+                    wroteAny = true;
                 }
                 ch.force(false);
             }
         } catch (Exception e) {
-            throw new IllegalStateException("WAL 写入失败", e);
+            // 可能已写入部分/全部字节，或 force 失败 → 持久化结果不确定：fail-stop，拒绝后续写入
+            walBroken = true;
+            throw new IllegalStateException("WAL 持久化结果不确定（已写入=" + wroteAny + "，已标记不可写，需重启恢复）", e);
+        }
+    }
+
+    /** WAL 失败后禁止继续写入（必须重启让重放/截断修复）。 */
+    private void ensureWritable() {
+        if (walBroken) {
+            throw new IllegalStateException("WAL 持久化状态不确定，配置存储已停止写入（需重启恢复）");
         }
     }
 

@@ -41,9 +41,24 @@ public final class ConfigModels {
         }
     }
 
+    /** JSON 空白字符严格按 RFC 8259：仅空格/制表符/换行/回车（不接受 Unicode 空白）。 */
+    public static boolean isJsonWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+    }
+
+    /** JSON 数字只允许 ASCII 0-9（不接受 Unicode 数字）。 */
+    public static boolean isJsonDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    /** JSON 的四位十六进制转义只允许 ASCII 十六进制（0-9 a-f A-F）。 */
+    public static boolean isHexDigit(char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    }
+
     /**
      * 严格 JSON 语法校验（RFC 8259 子集，零依赖）：对象/数组/字符串/数字/true/false/null。
-     * 只做结构校验，不做语义（如重复键）。
+     * 只做结构校验，不做语义（如重复键）。空白与数字字符按 RFC 8259 严格判定（ASCII 范围）。
      */
     static boolean isValidJson(String raw) {
         if (raw == null) return false;
@@ -61,7 +76,7 @@ public final class ConfigModels {
         JsonScanner(String s) { this.s = s; }
 
         void skipWs() {
-            while (pos < s.length() && Character.isWhitespace(s.charAt(pos))) pos++;
+            while (pos < s.length() && isJsonWhitespace(s.charAt(pos))) pos++;
         }
 
         boolean value() {
@@ -129,7 +144,7 @@ public final class ConfigModels {
                         case 'u' -> {
                             if (pos + 4 > s.length()) return false;
                             for (int i = 0; i < 4; i++) {
-                                if (Character.digit(s.charAt(pos + i), 16) < 0) return false;
+                                if (!isHexDigit(s.charAt(pos + i))) return false;
                             }
                             pos += 4;
                         }
@@ -151,22 +166,22 @@ public final class ConfigModels {
         private boolean number() {
             int start = pos;
             if (pos < s.length() && (s.charAt(pos) == '-' )) pos++;
-            if (pos >= s.length() || !Character.isDigit(s.charAt(pos))) return false;
+            if (pos >= s.length() || !isJsonDigit(s.charAt(pos))) return false;
             if (s.charAt(pos) == '0') {
                 pos++;
             } else {
-                while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
+                while (pos < s.length() && isJsonDigit(s.charAt(pos))) pos++;
             }
             if (pos < s.length() && s.charAt(pos) == '.') {
                 pos++;
-                if (pos >= s.length() || !Character.isDigit(s.charAt(pos))) return false;
-                while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
+                if (pos >= s.length() || !isJsonDigit(s.charAt(pos))) return false;
+                while (pos < s.length() && isJsonDigit(s.charAt(pos))) pos++;
             }
             if (pos < s.length() && (s.charAt(pos) == 'e' || s.charAt(pos) == 'E')) {
                 pos++;
                 if (pos < s.length() && (s.charAt(pos) == '+' || s.charAt(pos) == '-')) pos++;
-                if (pos >= s.length() || !Character.isDigit(s.charAt(pos))) return false;
-                while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
+                if (pos >= s.length() || !isJsonDigit(s.charAt(pos))) return false;
+                while (pos < s.length() && isJsonDigit(s.charAt(pos))) pos++;
             }
             return pos > start;
         }

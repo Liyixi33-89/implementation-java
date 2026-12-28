@@ -15,7 +15,9 @@
 - `ConfigStore` 先写 WAL 再改内存（WAL 失败不会「接口报 500 但内存已变」）；WAL 字段 base64 编码（制表符/换行/中文原样还原）；循环写完整 buffer；重放时截断残缺尾记录并恢复审计。
 - `Store.get()` 返回快照拷贝（改它不影响存储）；JSON 做严格语法校验（`{invalid}` 被拒）。
 - `ConfigHttpServer` 写操作要求 `X-Admin-Token`（未配置令牌则 401）；请求体上限 64KiB（超限 413）；`operator` 取认证层 `X-Operator` 头，请求体 operator 仅兜底并标注 `(claimed)`。
-- `ConfigClient` 改用线程安全结构 + 刷新串行化；`lastSyncVersion` 单调推进。
+- `ConfigClient` 改用线程安全结构 + 刷新串行化；`lastSyncVersion(key)` 按 key 记录（不是全局游标）；单个 listener 抛异常不影响其他订阅者。
+- `ConfigStore` WAL 写入/force 失败后 **fail-stop**（`walBroken()`，拒绝后续写入，需重启重放修复）；`create()` 同样返回快照。
+- HTTP 请求体解析改为严格 JSON 对象（拒绝畸形/嵌套/未闭合/非法转义），不再用正则从畸形 JSON 提取字段。
 
 业务范围：配置版本、发布回滚、校验、审计、客户端缓存与订阅。
 

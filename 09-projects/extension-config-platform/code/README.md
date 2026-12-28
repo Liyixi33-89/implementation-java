@@ -21,7 +21,9 @@
 - `get()` 返回 `snapshot()` 防御性拷贝，外部改不到存储内部状态。
 - JSON 做严格语法校验（递归下降），不再只看首尾括号。
 - HTTP 写操作要求 `X-Admin-Token`；请求体上限 64KiB（413）；审计 `operator` 取 `X-Operator` 头，请求体 operator 仅 `(claimed)` 兜底。
-- `ConfigClient` 线程安全结构 + 刷新串行化；`lastSyncVersion` 单调推进。
+- `ConfigClient` 线程安全结构 + 刷新串行化；`lastSyncVersion(key)` 按 key 记录（不是全局游标）；listener 异常隔离。
+- WAL 写入/force 失败后 fail-stop（`walBroken()`，拒绝后续写入）；`create()` 返回快照。
+- HTTP 请求体严格 JSON 解析（拒绝畸形/嵌套/未闭合/非法转义）；转义引号/反斜杠正确还原。
 
 ## 当前边界
 

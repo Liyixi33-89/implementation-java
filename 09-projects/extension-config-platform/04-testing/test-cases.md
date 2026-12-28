@@ -14,6 +14,10 @@
 | 一致性边界（CFG-001/008/012/013） | WAL 写失败 → 内存与审计不变；含制表符/换行/中文的值重放原样；残缺尾记录启动不失败并截断 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) |
 | 封装与校验（CFG-003/009） | 严格 JSON 拒绝 `{invalid}`/尾逗号/未闭合；`get()` 快照隔离 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) |
 | HTTP 安全（CFG-004/005） | 无令牌 401；超大请求体 413；审计 operator 取认证头而非请求体 | [ConfigHttpServer.java](../code/cfg/ConfigHttpServer.java) |
-| 客户端并发（CFG-006/007） | 8 线程并发 refresh 只回调 1 次、缓存无丢更新、`lastSyncVersion` 推进 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) |
+| 客户端并发（CFG-006/007） | 8 线程并发 refresh 只回调 1 次、缓存无丢更新、`lastSyncVersion(key)` 按 key 推进 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) |
+| WAL fail-stop（CFG-014） | WAL 失败后 `walBroken()` 为 true、后续写入拒绝、内存不变 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) |
+| 快照与严格 JSON | `create()` 返回值也是快照（改它不影响存储）；RFC 8259 空白/数字（拒 NBSP/阿拉伯数字）；`\u` 转义仅 ASCII 十六进制 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) / [ConfigModels.java](../code/cfg/ConfigModels.java) |
+| 订阅隔离 | 一个 listener 抛异常不影响其他 listener；`listenerFailures()` 计数 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) |
+| HTTP 严格 JSON | 畸形 JSON → 400 `INVALID_JSON`；转义引号/反斜杠值正确还原；operator 可被伪造（已知边界） | [ConfigHttpServer.java](../code/cfg/ConfigHttpServer.java) |
 
 **尚未覆盖**：真实 MySQL 存储、注册中心/长连接推送订阅、客户端跨进程部署（planned）。

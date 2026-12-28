@@ -415,6 +415,17 @@
 
 **CFG-001/002/009/012 等配置项**上一轮（`0e4d42f`）已修复并验证，本轮复核确认已生效（WAL 先写后改内存、审计重放、`snapshot()`、残缺尾记录、base64 编码、严格 JSON、HTTP 鉴权/上限/operator、并发客户端）。
 
+## 配置治理第四轮修复（2026-12-28：create 快照 / WAL fail-stop / operator 不可信 / 严格 JSON / 按 key 同步版本 / listener 隔离）
+
+- `ConfigStore.create()` 返回 `snapshot()`（此前返回内部可变对象，调用方可绕过版本控制/审计/WAL）。
+- **WAL 持久化结果不确定**：写入部分字节或 `force()` 失败后置 `walBroken=true`（`walBroken()` 可查），后续 `create/publish/rollback` 直接拒绝（fail-stop，需重启重放修复）。
+- `ConfigHttpServer` 请求体解析改为严格 JSON 对象（`parseJsonObject`，支持 `\" \\ \/ \b \f \n \r \t` 与四位十六进制转义；畸形/嵌套/未闭合/非法转义 → 400 `INVALID_JSON`），移除正则 `parseFlatJson`。
+- **operator 仍不可信（如实）**：`X-Operator` 只是请求头，持有 `X-Admin-Token` 的调用者可伪造；代码与文档均标注为已知边界（可信代理 + 重注入 + ACL 才算可信，真实认证层 planned）。
+- `ConfigClient.lastSyncVersion` 改为按 key：`lastSyncVersion(key)` + `lastSyncVersions()`（不同 key 版本独立，不混成全局游标）。
+- `ConfigClient` 订阅回调异常隔离：单个 listener 抛异常被捕获并计入 `listenerFailures()`，不影响其他订阅者。
+- `ConfigModels` JSON 校验遵循 RFC 8259 字符范围：空白仅 ` ` `\t` `\n` `\r`，数字仅 ASCII 0-9，`\u` 转义仅 ASCII 十六进制（拒绝 NBSP / 阿拉伯-印度数字）。
+- `ConfigSafetyRegressionTest` 新增：`walBrokenFailStop`、`createSnapshotIsolation`、`strictJsonUnicodeRejects`、`listenerFailureIsolated`；`ConfigHttpServer` 新增畸形 JSON 400、转义值还原、operator 伪造演示。
+
 ## 不证明什么
 
 上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送、网关订阅缓存与断线重连、按 IP 维度限流、按接口维度限流（路径归一化）、按活动 id 维度限流、订阅缓存与注册中心严格一致性校验、身份/IP 可信来源约束与本地窗口内存治理。**仍未验证**：限流桶按任意业务 key 配置化、真实认证授权层。个人进度全 not-started/L0，仍需独立练习与原理验收。

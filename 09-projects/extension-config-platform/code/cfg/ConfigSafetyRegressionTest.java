@@ -35,7 +35,11 @@ public final class ConfigSafetyRegressionTest {
         snapshotIsolation();
         strictJsonRejectsMalformed();
         concurrentClientRefresh();
-        System.out.println("PASS cfg.ConfigSafetyRegressionTest: wal-fail rollback, audit replay, encoding, truncated tail, snapshot, strict json, concurrent client");
+        listenerFailureIsolated();
+        walBrokenFailStop();
+        createSnapshotIsolation();
+        strictJsonUnicodeRejects();
+        System.out.println("PASS cfg.ConfigSafetyRegressionTest: wal-fail rollback, audit replay, encoding, truncated tail, snapshot(get+create), strict json(rfc8259), concurrent client, listener isolation, wal fail-stop");
     }
 
     /** CFG-001：WAL 不可写（路径是目录）→ create/publish 抛错且内存不变。 */
@@ -190,9 +194,77 @@ public final class ConfigSafetyRegressionTest {
             pool.awaitTermination(5, TimeUnit.SECONDS);
         }
         check(events.get() == 1, "并发刷新同一版本只应触发 1 次回调: " + events.get());
-        check(client.get("k").version() == 1 && client.lastSyncVersion() == 1,
-                "缓存与 lastSyncVersion 应同步: " + client.get("k") + " sync=" + client.lastSyncVersion());
+        check(client.get("k").version() == 1 && client.lastSyncVersion("k") == 1,
+                "缓存与 lastSyncVersion 应同步: " + client.get("k") + " sync=" + client.lastSyncVersion("k"));
         check(client.trace().size() == 1, "trace 应只记 1 条更新: " + client.trace());
+    }
+
+    /** 订阅回调异常隔离（本轮修复）：一个 listener 抛异常，其他 listener 仍正常收到事件。 */
+    private static void listenerFailureIsolated() {
+        ConfigStore store = new ConfigStore(null);
+        store.create("k", ConfigType.INT, "0", "admin", 0);
+        ConfigClient client = new ConfigClient(store);
+        AtomicInteger healthy = new AtomicInteger();
+        client.subscribe("k", (key, v) -> { throw new IllegalStateException("boom"); });
+        client.subscribe("k", (key, v) -> healthy.incrementAndGet());
+        client.refresh("k");
+        check(healthy.get() == 1, "一个 listener 抛异常不得影响其他 listener: " + healthy.get());
+        check(client.listenerFailures() == 1, "应记录 listener 失败次数: " + client.listenerFailures());
+    }
+
+    /** WAL 持久化结果不确定（force/写入失败）后 fail-stop：拒绝后续写入，防止「失败请求被重放成功」。 */
+    private static void walBrokenFailStop() throws Exception {
+        Path dir = Files.createTempDirectory("cfg-wal-broken-");
+        try {
+            Path wal = dir.resolve("cfg.wal");
+            ConfigStore store = new ConfigStore(wal);
+            store.create("k", ConfigType.INT, "1", "admin", 0);
+            // WAL 指向目录 → 写入失败（模拟持久化失败）
+            Files.delete(wal);
+            Files.createDirectory(wal);
+            boolean failed = false;
+            try { store.publish("k", 0, "ops", "2", "x", 1); } catch (IllegalStateException e) { failed = true; }
+            check(failed, "WAL 失败应抛错");
+            check(store.walBroken(), "WAL 失败后 store 应标记 walBroken");
+            // 后续写入必须被拒绝（不能继续追加，避免不确定记录被重放）
+            boolean rejected = false;
+            try { store.publish("k", 0, "ops", "3", "y", 2); } catch (IllegalStateException e) { rejected = true; }
+            check(rejected, "WAL 破损后后续写入必须被拒绝: fail-stop");
+            check(store.get("k").currentVersion == 0, "内存版本不应变化");
+        } finally {
+            deleteDir(dir);
+        }
+    }
+
+    /** create() 也返回快照：改返回值不影响存储（与 get() 一致的防御性拷贝）。 */
+    private static void createSnapshotIsolation() {
+        ConfigStore store = new ConfigStore(null);
+        ConfigEntry created = store.create("k", ConfigType.INT, "1", "admin", 0);
+        created.currentValue = "hacked";
+        created.currentVersion = 99;
+        created.history.clear();
+        ConfigEntry real = store.get("k");
+        check(real.currentVersion == 0 && "1".equals(real.currentValue) && real.history.isEmpty(),
+                "改 create 返回值不得影响存储: v=" + real.currentVersion + " value=" + real.currentValue);
+    }
+
+    /** 严格 JSON：RFC 8259 空白/数字范围（拒绝 Unicode 空白与非 ASCII 数字）。 */
+    private static void strictJsonUnicodeRejects() {
+        ConfigStore store = new ConfigStore(null);
+        store.create("j", ConfigType.JSON, "{\"a\":1}", "admin", 0);
+        String[] bad = {
+                "{\u00A0\"a\":1}",  // NBSP（Character.isWhitespace 会接受）
+                "{\"a\":\u0663}"    // 阿拉伯-印度数字 3（Character.isDigit 会接受）
+        };
+        for (String s : bad) {
+            boolean rejected = false;
+            try { store.publish("j", 0, "ops", s, "bad", 1); } catch (ValidationException e) { rejected = true; }
+            check(rejected, "非 RFC 8259 空白/数字应被拒: [" + s + "]");
+        }
+        check(store.get("j").currentVersion == 0, "被拒绝的发布不得改版本");
+        // 合法：普通 JSON 仍通过
+        store.publish("j", 0, "ops", "{\"a\":2}", "ok", 2);
+        check(store.get("j").currentVersion == 1, "合法 JSON 应发布成功");
     }
 
     private static void deleteDir(Path dir) {

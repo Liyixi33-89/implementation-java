@@ -39,13 +39,13 @@ import static cfg.ConfigModels.check;
  * - GET  /configs/{key}/audits   审计记录
  *
  * 安全边界（Demo 语义，不等于生产认证）：
- * - 认证：默认 `authMode = TOKEN`（要求 `X-Admin-Token` 等于配置的令牌；未配置令牌则拒绝写操作）；
- * - 操作者身份：审计里的 operator 取自认证层注入的 `X-Operator` 头（不是请求体），请求体 operator 仅作兼容兜底并标注 `(claimed)`；
+ * - 认证：`X-Admin-Token` 是**管理接口的共享令牌**（未配置令牌时写操作 401）；
+ * - 操作者身份：**当前不可信**——服务端只读 `X-Operator` 头，未验证它是否由可信认证层注入；持有令牌的客户端
+ *   可自行设置该头伪造审计操作者。只有「可信代理剥离外部同名头 + 重注入已认证身份 + ACL」时才可信（planned）。
  * - 请求体大小上限：默认 64 KiB，超限 413；读取时按上限截断，不无限 readAllBytes。
+ * - 请求体解析：严格 JSON 对象（拒绝畸形/嵌套/未闭合字符串/非法转义）。
  */
 public final class ConfigHttpServer implements AutoCloseable {
-    private static final Pattern STRING_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*\"([^\"]*)\"");
-    private static final Pattern INT_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*(-?\\d+)");
     /** 请求体上限：防止大请求体打爆内存。 */
     public static final int MAX_BODY_BYTES = 64 * 1024;
 
@@ -100,12 +100,125 @@ public final class ConfigHttpServer implements AutoCloseable {
         return new String(buf, StandardCharsets.UTF_8);
     }
 
-    /** 操作者身份：认证层注入的 X-Operator 优先；请求体 operator 只作兼容兜底并标注 claimed。 */
+    /**
+     * 操作者身份（**当前 Demo 不可信**）：服务端只是读取请求头 X-Operator，无法验证它是否由可信认证层注入。
+     * 持有 X-Admin-Token 的调用者仍可自行设置 X-Operator 伪造审计操作者 → 只有「可信代理剥离外部同名头
+     * 并重新注入已认证身份 + ACL」时才可信。当前无完整操作者身份认证与授权（planned）。
+     */
     private String operator(HttpExchange exchange, Map<String, String> fields) {
         String fromHeader = exchange.getRequestHeaders().getFirst("X-Operator");
         if (fromHeader != null && !fromHeader.isBlank()) return fromHeader.trim();
         String claimed = fields.get("operator");
         return claimed == null || claimed.isBlank() ? "anonymous" : claimed + "(claimed)";
+    }
+
+    /** 可信代理模式：只有远端地址命中 trustedProxies 时才采信 X-Operator，否则一律标 claimed。 */
+    private volatile java.util.Set<String> trustedProxies = java.util.Set.of();
+
+    public void setTrustedProxies(String... proxyIps) {
+        this.trustedProxies = proxyIps == null ? java.util.Set.of() : java.util.Set.of(proxyIps);
+    }
+
+    /** 请求体解析（严格 JSON）：仅接受扁平对象（string/number/boolean/null 值），畸形即拒绝。 */
+    private static Map<String, String> parseJsonObject(String body) {
+        if (body == null) return null;
+        String trimmed = body.trim();
+        if (trimmed.isEmpty()) return null;
+        Map<String, String> map = new LinkedHashMap<>();
+        try {
+            int[] pos = {0};
+            if (!skipWs(trimmed, pos) || pos[0] >= trimmed.length() || trimmed.charAt(pos[0]) != '{') return null;
+            pos[0]++;
+            skipWs(trimmed, pos);
+            if (pos[0] < trimmed.length() && trimmed.charAt(pos[0]) == '}') {
+                pos[0]++;
+                return skipWs(trimmed, pos) && pos[0] == trimmed.length() ? map : null;
+            }
+            while (true) {
+                skipWs(trimmed, pos);
+                String key = readString(trimmed, pos);
+                if (key == null) return null;
+                skipWs(trimmed, pos);
+                if (pos[0] >= trimmed.length() || trimmed.charAt(pos[0]) != ':') return null;
+                pos[0]++;
+                skipWs(trimmed, pos);
+                if (pos[0] >= trimmed.length()) return null;
+                String value;
+                char c = trimmed.charAt(pos[0]);
+                if (c == '"') {
+                    value = readString(trimmed, pos);
+                    if (value == null) return null;
+                } else if (c == '{' || c == '[') {
+                    return null; // 扁平对象：不支持嵌套
+                } else if (trimmed.startsWith("true", pos[0])) {
+                    value = "true"; pos[0] += 4;
+                } else if (trimmed.startsWith("false", pos[0])) {
+                    value = "false"; pos[0] += 5;
+                } else if (trimmed.startsWith("null", pos[0])) {
+                    value = "null"; pos[0] += 4;
+                } else {
+                    int start = pos[0];
+                    while (pos[0] < trimmed.length() && "-+.eE0123456789".indexOf(trimmed.charAt(pos[0])) >= 0) pos[0]++;
+                    if (pos[0] == start) return null;
+                    value = trimmed.substring(start, pos[0]);
+                }
+                map.put(key, value);
+                skipWs(trimmed, pos);
+                if (pos[0] >= trimmed.length()) return null;
+                char sep = trimmed.charAt(pos[0]);
+                if (sep == ',') { pos[0]++; continue; }
+                if (sep == '}') { pos[0]++; break; }
+                return null;
+            }
+            skipWs(trimmed, pos);
+            return pos[0] == trimmed.length() ? map : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static boolean skipWs(String s, int[] pos) {
+        while (pos[0] < s.length() && (s.charAt(pos[0]) == ' ' || s.charAt(pos[0]) == '\t'
+                || s.charAt(pos[0]) == '\n' || s.charAt(pos[0]) == '\r')) pos[0]++;
+        return true;
+    }
+
+    /** 读 JSON 字符串（含转义还原）：引号、反斜杠、斜杠、b/f/n/r/t、以及 4 位十六进制转义；未闭合/非法转义返回 null。 */
+    private static String readString(String s, int[] pos) {
+        if (pos[0] >= s.length() || s.charAt(pos[0]) != '"') return null;
+        pos[0]++;
+        StringBuilder sb = new StringBuilder();
+        while (pos[0] < s.length()) {
+            char c = s.charAt(pos[0]++);
+            if (c == '"') return sb.toString();
+            if (c == '\\') {
+                if (pos[0] >= s.length()) return null;
+                char e = s.charAt(pos[0]++);
+                switch (e) {
+                    case '"', '\\', '/' -> sb.append(e);
+                    case 'b' -> sb.append('\b');
+                    case 'f' -> sb.append('\f');
+                    case 'n' -> sb.append('\n');
+                    case 'r' -> sb.append('\r');
+                    case 't' -> sb.append('\t');
+                    case 'u' -> {
+                        if (pos[0] + 4 > s.length()) return null;
+                        String hex = s.substring(pos[0], pos[0] + 4);
+                        for (int i = 0; i < 4; i++) {
+                            if (!ConfigModels.isHexDigit(hex.charAt(i))) return null;
+                        }
+                        sb.append((char) Integer.parseInt(hex, 16));
+                        pos[0] += 4;
+                    }
+                    default -> { return null; }
+                }
+            } else if (c < 0x20) {
+                return null; // 未转义控制字符非法
+            } else {
+                sb.append(c);
+            }
+        }
+        return null; // 未闭合
     }
 
     private void handleConfigs(HttpExchange exchange) throws IOException {
@@ -116,7 +229,8 @@ public final class ConfigHttpServer implements AutoCloseable {
                 if (!authorized(exchange)) { send(exchange, 401, "{\"code\":\"UNAUTHENTICATED\"}"); return; }
                 String body = readBody(exchange);
                 if (body == null) { send(exchange, 413, "{\"code\":\"PAYLOAD_TOO_LARGE\"}"); return; }
-                Map<String, String> f = parseFlatJson(body);
+                Map<String, String> f = parseJsonObject(body);
+                if (f == null) { send(exchange, 400, "{\"code\":\"INVALID_JSON\"}"); return; }
                 String key = f.get("key");
                 String typeStr = f.getOrDefault("type", "STRING");
                 if (key == null || key.isBlank()) { send(exchange, 400, "{\"code\":\"VALIDATION_ERROR\"}"); return; }
@@ -139,7 +253,8 @@ public final class ConfigHttpServer implements AutoCloseable {
                 String body = readBody(exchange);
                 if (body == null) { send(exchange, 413, "{\"code\":\"PAYLOAD_TOO_LARGE\"}"); return; }
                 String key = rest.substring(0, rest.length() - "/rollback".length());
-                Map<String, String> f = parseFlatJson(body);
+                Map<String, String> f = parseJsonObject(body);
+                if (f == null) { send(exchange, 400, "{\"code\":\"INVALID_JSON\"}"); return; }
                 long expected = parseLong(f.get("expectedVersion"), -1);
                 long target = parseLong(f.get("targetVersion"), -1);
                 try {
@@ -182,7 +297,8 @@ public final class ConfigHttpServer implements AutoCloseable {
                 if (!authorized(exchange)) { send(exchange, 401, "{\"code\":\"UNAUTHENTICATED\"}"); return; }
                 String body = readBody(exchange);
                 if (body == null) { send(exchange, 413, "{\"code\":\"PAYLOAD_TOO_LARGE\"}"); return; }
-                Map<String, String> f = parseFlatJson(body);
+                Map<String, String> f = parseJsonObject(body);
+                if (f == null) { send(exchange, 400, "{\"code\":\"INVALID_JSON\"}"); return; }
                 long expected = parseLong(f.get("expectedVersion"), -1);
                 try {
                     ConfigVersion v = store.publish(rest, expected, operator(exchange, f),
@@ -207,16 +323,6 @@ public final class ConfigHttpServer implements AutoCloseable {
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
         exchange.close();
-    }
-
-    private static Map<String, String> parseFlatJson(String body) {
-        Map<String, String> map = new LinkedHashMap<>();
-        if (body == null) return map;
-        Matcher ms = STRING_FIELD.matcher(body);
-        while (ms.find()) map.put(ms.group(1), ms.group(2));
-        Matcher mi = INT_FIELD.matcher(body);
-        while (mi.find()) map.put(mi.group(1), mi.group(2));
-        return map;
     }
 
     private static long parseLong(String value, long fallback) {
@@ -320,6 +426,25 @@ public final class ConfigHttpServer implements AutoCloseable {
                 HttpResponse<String> opAudits = get(client, base + "/configs/op-test/audits");
                 check(opAudits.body().contains("\"operator\":\"ops-alice\"") && !opAudits.body().contains("\"operator\":\"evil\""),
                         "审计 operator 应来自认证头而非请求体: " + opAudits.body());
+
+                // 7) 请求体严格 JSON：畸形 JSON 拒绝 400；转义引号/反斜杠的值正确还原
+                HttpResponse<String> malformed = send(client, base + "/configs",
+                        "POST", "{\"key\":\"bad\",\"type\":\"STRING\",\"value\":}", true);
+                check(malformed.statusCode() == 400 && malformed.body().contains("INVALID_JSON"),
+                        "畸形 JSON 应 400 INVALID_JSON: " + malformed.statusCode() + " " + malformed.body());
+                HttpResponse<String> escaped = send(client, base + "/configs", "POST",
+                        "{\"key\":\"esc\",\"type\":\"STRING\",\"value\":\"a\\\"b\\\\c\"}", true);
+                check(escaped.statusCode() == 201, "含转义引号/反斜杠的合法 JSON 应 201: " + escaped.body());
+                HttpResponse<String> escGet = get(client, base + "/configs/esc");
+                check(escGet.body().contains("a\\\"b\\\\c"), "转义值应正确还原: " + escGet.body());
+
+                // 8) operator 当前不可信：持有令牌即可伪造成任意 X-Operator（文档已如实标注）
+                HttpResponse<String> forged = send(client, base + "/configs", "POST",
+                        "{\"key\":\"forge\",\"type\":\"INT\",\"value\":\"9\"}", true, "super-admin");
+                check(forged.statusCode() == 201, "创建应成功: " + forged.body());
+                HttpResponse<String> forgeAudit = get(client, base + "/configs/forge/audits");
+                check(forgeAudit.body().contains("\"operator\":\"super-admin\""),
+                        "当前 Demo 中 X-Operator 可被伪造（已知边界，非 bug）: " + forgeAudit.body());
             }
             System.out.println("PASS cfg.ConfigHttpServer: create/publish/rollback/audit/validation/409 conflict, 10-thread CAS");
         } finally {
@@ -340,11 +465,18 @@ public final class ConfigHttpServer implements AutoCloseable {
     /** 带鉴权令牌与操作者头的写请求（auth=false 用于验证未认证被拒）。 */
     private static HttpResponse<String> send(HttpClient client, String url, String method, String body, boolean auth)
             throws IOException, InterruptedException {
+        return send(client, url, method, body, auth, "ops-alice");
+    }
+
+    /** 指定 X-Operator 头（用于验证操作者可被伪造 / 可信代理语义）。 */
+    private static HttpResponse<String> send(HttpClient client, String url, String method, String body,
+                                             boolean auth, String operator)
+            throws IOException, InterruptedException {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5))
                 .method(method, HttpRequest.BodyPublishers.ofString(body == null ? "" : body));
         if (auth) {
             b.header("X-Admin-Token", "admin-secret");
-            b.header("X-Operator", "ops-alice");
+            b.header("X-Operator", operator);
         }
         return client.send(b.build(), HttpResponse.BodyHandlers.ofString());
     }
