@@ -407,7 +407,11 @@
 - **SPRING-003**：`boot-config.md` 补全 Spring Boot 3 外部化配置优先级（测试属性/命令行/JSON/JNDI/系统属性/环境变量/profile/default/Config Data）。
 - **MYBATIS-001/002**：移除 MyBatis 文档中把 `@BatchSize` 当 MyBatis 通用解法的说法（那是 Hibernate 的）；一级缓存放回 `SqlSession` 的 `Executor` 本地缓存并说明缓存键。
 - **DOC 系列**：项目一需求/API/数据库设计状态按能力拆分（WAL/MySQL/multi-JVM/Redis/MQ 各自状态）；项目二需求文档同步已 verified 项；项目三复盘修正「MySQL 行锁抢占未实现」为已 verified；配置治理业务规则、phase-01～05 全部重写为配置中心专属；三个主项目 phase-01～05 与业务规则去模板化。
-- **P02-002 真实验收**：新增 `MysqlCancelReleaseRecoveryTest`（真实 MySQL + 真实 Redis）：释放失败 → `REDIS_RELEASE_PENDING`，重启后 `recover()` 补归还，两个并发恢复者只归还一次，最终状态一致、对账 0 差异（示例 168→169）。
+- **P02-002 状态口径（修正）**：新增 `MysqlCancelReleaseRecoveryTest`（真实 MySQL + 真实 Redis），但**不标 verified**：
+  - 取消后 Redis 释放恢复代码：implemented；测试代码：implemented；
+  - 单线程恢复路径：待真实环境复验；并发恢复者竞争：本轮已补有效覆盖（并发前独立准备 pending 订单 + 断言 `released == 1`、Redis 只 +1），待复验；完整验收：pending。
+  - 原因：CI 无 MySQL/Redis 时该示例 SKIP；本地真实环境执行通过但证据未纳入 CI；测试此前 `skipReset=false` 会清空 sk 库、并发段无待恢复记录（已改为 `skipReset=true` + 唯一 activityId + 并发前独立 pending 订单）。
+  - 附带修 `SeckillService.recover()` 计数：`released` 只在 `r > 0`（实际归还）时 +1，幂等返回 0 不计。
 
 **CFG-001/002/009/012 等配置项**上一轮（`0e4d42f`）已修复并验证，本轮复核确认已生效（WAL 先写后改内存、审计重放、`snapshot()`、残缺尾记录、base64 编码、严格 JSON、HTTP 鉴权/上限/operator、并发客户端）。
 

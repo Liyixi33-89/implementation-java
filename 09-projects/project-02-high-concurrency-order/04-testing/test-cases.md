@@ -39,7 +39,15 @@
 
 **已覆盖（取消后 Redis 释放恢复 + 同事务 Outbox）**：`CancelOutboxConsistencyDemo`（Redis 归还失败 → releaseState=REDIS_RELEASE_PENDING、DB 流水已存在；recover() 补归还 available 3→5 且幂等；pay/cancel 与事件同事务、重复调用不重复写事件）。
 
-**已覆盖（真实 MySQL + 真实 Redis 取消释放恢复，P02-002 验收）**：`MysqlCancelReleaseRecoveryTest`（MySQL 取消成功但 Redis 释放失败 → `REDIS_RELEASE_PENDING`；重启后 `recover()` 补归还 Redis 3→5；两个并发恢复者只实际归还一次；最终订单/释放状态/库存流水/Redis 数量一致、对账 0 差异）。
+**待复验（真实 MySQL + 真实 Redis 取消释放恢复，P02-002）**：`MysqlCancelReleaseRecoveryTest`（**测试代码 = implemented**；需 `KB_DB_PASSWORD` + 本机 MySQL 8.0 + Redis 6379）。
+- 测试内容：MySQL 取消成功但 Redis 释放失败 → `REDIS_RELEASE_PENDING`；重启后 `recover()` 补归还；两个恢复者并发抢同一待恢复订单 → Redis 只 +1 件（release receipt 幂等）、`released` 计数只 1；最终订单/释放状态/库存流水/Redis 数量一致、对账 0 差异。
+- **状态口径（不要当成已验证）**：
+  - 取消后 Redis 释放恢复代码：implemented；
+  - 该验收测试代码：implemented（本次本地真实环境执行通过，但证据未纳入 CI）；
+  - 单线程恢复路径：待真实环境复验（CI 无 MySQL/Redis 时该测试 SKIP）；
+  - 两个恢复者竞争同一待恢复记录：本轮已补有效覆盖（并发前独立准备 pending 订单 + 断言 `released == 1` 且 Redis 只 +1），待复验；
+  - 完整验收：pending（`verified` 需要 CI 或固定环境可复跑的实测输出）。
+- 该测试全程 `skipReset=true`（不清空 sk 库），使用唯一 activityId + 唯一用户避免干扰已有数据。
 
 **已覆盖（多维限流短路 + Redis 故障策略）**：`GatewayDimensionShortCircuitDemo`（接口维度拒绝后不再消耗用户/IP 桶；Redis 不可用时 ALLOW/DENY/FALLBACK_LOCAL 三策略，默认 DENY fail-closed）。
 

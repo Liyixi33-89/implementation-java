@@ -244,7 +244,7 @@ public final class SeckillService {
             } else if (redisReleasePending(o)) {
                 // 已取消但 Redis 归还未完成（DB 已提交后进程崩溃 / Redis 当时不可用）→ 用稳定 release id 幂等重试
                 long r = releaseToRedis(o, nowMs);
-                if (r >= 0) released++;
+                if (r > 0) released++; // 只有实际归还才计数；r==0 表示 release receipt 已存在（幂等无操作）
             }
         }
         return new RecoverySummary(advanced, expired, locked, reconciling, released);

@@ -23,7 +23,9 @@ estimated_hours: 4
 
 ## 3. 核心概念
 
-- **深分页**：`LIMIT 100000, 20` 的简化模型是「扫描并丢弃前 10 万行」——**这是成本模型，不是精确值**：实际扫描成本取决于索引（是否覆盖索引、是否能按 `ORDER BY` 顺序读）、WHERE 过滤条件、执行计划（是否 filesort/临时表），用 `EXPLAIN ANALYZE` 看 `actual rows` 与 `rows examined` 才能确认（DB-005）。
+- **深分页**：`LIMIT 100000, 20` 的简化模型是「扫描并丢弃前 10 万行」——**这是成本模型，不是精确值**：实际扫描成本取决于索引（是否覆盖索引、是否能按 `ORDER BY` 顺序读）、WHERE 过滤条件、执行计划（是否 filesort/临时表）。确认手段要分清（DB-005）：
+  - **`EXPLAIN ANALYZE`**（8.0.18+）展示的是执行迭代器的**实际行数（rows）、循环次数（loops）与耗时（actual time）**，不是传统意义上独立的 `rows examined` 指标；
+  - **慢查询日志 / Performance Schema**（如 `events_statements_history` 的 `ROWS_EXAMINED`、`performance_schema` 相关表）才提供扫描行数类统计。
 - **游标分页**：`WHERE id > lastId ORDER BY id LIMIT n`，利用索引直接定位（只能顺序翻页）。
 - **延迟关联**：`SELECT * FROM t JOIN (SELECT id FROM t WHERE ... LIMIT offset, n) x USING(id)`——内层走覆盖索引只扫 id，外层按主键回表只取 n 行。
 - **`EXPLAIN` 的 `type`**：`const`（唯一）、`ref`、`range`、`index`、`ALL`（全表）。

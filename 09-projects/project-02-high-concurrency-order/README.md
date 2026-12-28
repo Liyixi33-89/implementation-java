@@ -18,6 +18,7 @@
 | HTTP 端点 / `/health` / 限流 | implemented + tested | `SeckillHttpServer`、`SeckillBenchmarkRunner` |
 | 服务注册中心 / 健康摘除 / peer 高可用 / 持久化 | implemented + tested | `ServiceRegistry`、`ServiceDiscoveryDemo`、`RegistryHaDemo` |
 | 网关（路由/重试/限流/多实例/订阅缓存） | implemented + tested | `SeckillGateway`、`GatewayDemo`、`GatewayHaDemo` |
+| 取消后 Redis 释放恢复（releaseState + recover + reconcile） | implemented（代码）+ implemented（测试代码）；**完整验收 pending** | `CancelOutboxConsistencyDemo`；`MysqlCancelReleaseRecoveryTest`（真实 MySQL+Redis，CI 无中间件时 SKIP，本地执行通过但证据未纳入 CI → **不标 verified**） |
 | 网关限流任意业务 key 配置化 | planned | — |
 | 真实认证层（OAuth/登录） | planned | — |
 

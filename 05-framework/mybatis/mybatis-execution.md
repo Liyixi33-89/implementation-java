@@ -27,8 +27,13 @@ estimated_hours: 4
 - **Mapper 动态代理**：`MapperProxy` 拦截接口方法，按 `namespace + 方法名` 找到 `MappedStatement` 并执行。
 - **一级缓存（本地缓存，MYBATIS-002）**：作用域是 **`SqlSession` 内的 `Executor`**（默认 `BaseExecutor`，每个 `SqlSession` 一个）——不是「一个简单的全局 Map」。**缓存键**由 `MappedStatement` id + 参数边界（参数化 SQL 的 `BoundSql`）+ 分页参数（RowBounds）+ 环境 id 组合决定；同一 `SqlSession` 内相同语句+参数才命中。执行 update/insert/delete、`commit`/`rollback`、关闭或清理时清空。跨 `SqlSession` 不共享（需二级缓存）。
 - **二级缓存**：`namespace` 级别，跨 `SqlSession`；默认关闭，需要显式配置（注意脏读与事务提交时机）。
-- **N+1（MYBATIS-001）**：先查 N 条主记录，再对每条单独查关联（共 N+1 次）。**MyBatis 没有 `@BatchSize`**——那是 Hibernate 的注解。MyBatis 侧可用：`<collection>`/`<association>` 的嵌套查询（配合 `fetchType="lazy"` 延迟加载）、嵌套结果 `join` 一次查完、`<foreach>` 手写批量 `IN` 查询、`ExecutorType.BATCH` 批量执行、或在 Service 层聚合。判断是否真发生 N+1 要看 `SqlSession`/SQL 日志的实际语句数。
-- **批量插入**：`foreach` 拼接或 `ExecutorType.BATCH`；减少网络往返。
+- **N+1（MYBATIS-001）**：先查 N 条主记录，再对每条单独查关联（共 N+1 次）。**MyBatis 没有 `@BatchSize`**——那是 Hibernate 的注解。**能消除 N+1 的手段**：
+  - **JOIN + 嵌套结果**：一次 SQL 取回主表+关联表，`<resultMap>` 的 `<collection>`/`<association>` 用嵌套结果映射（适合能一次 SQL 取全关联数据的场景）；
+  - **`<foreach>` + `IN` 批量查询**：先查主记录，再用 `IN` 一次查回所有关联，Service 层按 key 组装（适合关联数据量大、不能 JOIN 的场景）；
+  - **延迟加载（`fetchType="lazy"`）**：只是**延迟**查询，减少「不需要访问关联对象时」的查询；如果遍历 N 条并逐个访问关联，**仍会产生 N 次查询**，不保证消除 N+1；
+  - **`ExecutorType.BATCH`**：用于**批量执行 INSERT/UPDATE/DELETE**（减少往返），**不是** N+1 SELECT 的解决方案，详见「批量写入」。
+  - 判断是否真发生 N+1 要看 `SqlSession`/SQL 日志的实际语句数。
+- **批量写入（INSERT/UPDATE/DELETE）**：`<foreach>` 拼接多值 SQL，或 `ExecutorType.BATCH`（JDBC batch、减少往返）；**只用于写批量，与 N+1 SELECT 无关**。
 
 ## 4. 底层原理
 
@@ -74,7 +79,7 @@ java 05-framework/examples/MybatisDemo.java
 2. MyBatis 执行流程？答：SqlSessionFactory → SqlSession → Executor → StatementHandler → ResultSetHandler。
 3. 一级缓存作用域与失效条件？答：**`SqlSession` 内的 `Executor` 级本地缓存**（缓存键 = MappedStatement id + 参数 + RowBounds + 环境）；更新/提交/回滚/关闭清空。
 4. 二级缓存的问题？答：跨 namespace 脏读、需要事务提交后才生效。
-5. 如何解决 N+1？答：嵌套结果 `join` 一次查完 / `<foreach>` 批量 `IN` / 嵌套查询 + 延迟加载 / `ExecutorType.BATCH`；**`@BatchSize` 是 Hibernate 的注解，不是 MyBatis 的**。
+5. 如何解决 N+1？答：JOIN + 嵌套结果一次查完 / `<foreach>` 批量 `IN` + Service 层组装；延迟加载只减少「不需要时」的查询、遍历访问仍会 N 次；`ExecutorType.BATCH` 只用于批量写（INSERT/UPDATE/DELETE），不是 N+1 SELECT 的解法；**`@BatchSize` 是 Hibernate 的注解，不是 MyBatis 的**。
 
 ## 11. 验收标准
 
