@@ -2,10 +2,13 @@ package task;
 
 import task.TaskModels.*;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -13,7 +16,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
 
 import static task.TaskModels.check;
 
@@ -21,40 +23,48 @@ import static task.TaskModels.check;
  * 项目三真实 MySQL 8.0 调度器验收（InnoDB + FOR UPDATE SKIP LOCKED + fencing）。
  *
  * 隔离策略（避免污染共享库）：
- * - 使用**独立测试库** task_kb_test（可用 KB_TEST_DB_URL 覆盖），不碰 task_kb；
- * - **不调用 resetData()**；每个测试段用唯一前缀（uuid）生成任务 ID，结束时按前缀定向删除（deleteTasksWithPrefix）。
+ * - 使用**独立测试库** task_kb_test（可用 TASK_TEST_DB_URL / KB_TEST_DB_URL 覆盖），不碰 task_kb；
+ * - **不做跨进程全表清理**：每个测试进程用本次 uuid 前缀创建任务并只删除自己的任务，
+ *   多个测试进程共享同一测试库时互不干扰；`resetDataIfTestDb()` 仅作为库名保护的清理入口存在；
+ * - 生产库 task_kb 不可被构造器/清理入口清空。
  *
  * 覆盖：
- * 1) 注册/查询/幂等/冲突；并发注册同 taskId（N 连接，同 spec 幂等 / 异 spec 冲突）；
- * 2) 多连接并发 claim（SKIP LOCKED，各拿不同任务、不重复）；异常被收集并输出；
- * 3) 租约/fencing：旧 token / 过期租约提交被拒；重试退避与 DEAD；取消；重启（新连接）后状态仍在；
- * 4) recoverExpired：并发两恢复者 + 批量上限（超过 MAX_RECOVER_BATCH 时分批恢复）、恢复后可重新 claim；
- * 5) TaskWorker 直接驱动 MySQL 调度器执行任务（端口打通，非仅 WAL）。
+ * 1) 数据安全：构造器不清数据、Schema 幂等且脚本无破坏性语句；
+ * 2) 注册/查询/幂等/冲突；20 连接并发注册（同 spec 全幂等 / 异 spec 恰好 1 成功其余冲突 / 不同 ID 全部成功）；
+ * 3) 多连接并发 claim（SKIP LOCKED，各拿不同任务、不重复）+ 数据库侧 owner/token/status 校验；
+ * 4) 租约/fencing：旧 token / 过期租约提交被拒；重试退避与 DEAD；取消；重启后状态仍在；
+ * 5) recoverExpired：两恢复者并发不重复；claim/recoverExpired 交叉竞争只有一个有效迁移；分批上限返回实际成功数；
+ * 6) TaskWorker 驱动 MySQL 全链路（领取 → handler → 提交回 MySQL）+ HTTP 端点共用同一数据源。
  */
 public final class MysqlTaskSchedulerTest {
     private static final String DEFAULT_URL =
             "jdbc:mysql://127.0.0.1:3306/task_kb_test?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8";
 
     private static String url() {
-        return System.getProperty("kb.test.db.url",
-                System.getenv().getOrDefault("KB_TEST_DB_URL", DEFAULT_URL));
+        return System.getProperty("task.test.db.url", System.getenv().getOrDefault("TASK_TEST_DB_URL",
+                System.getenv().getOrDefault("KB_TEST_DB_URL", DEFAULT_URL)));
     }
 
     private static String user() {
-        return System.getProperty("kb.db.user", System.getenv().getOrDefault("KB_DB_USER", "root"));
+        return System.getProperty("task.db.user", System.getenv().getOrDefault("TASK_DB_USER",
+                System.getenv().getOrDefault("KB_DB_USER", "root")));
     }
 
     private static String password() {
-        return System.getProperty("kb.db.password", System.getenv().getOrDefault("KB_DB_PASSWORD", ""));
+        return System.getProperty("task.db.password", System.getenv().getOrDefault("TASK_DB_PASSWORD",
+                System.getenv().getOrDefault("KB_DB_PASSWORD", "")));
     }
 
     public static void main(String[] args) throws Exception {
         if (password() == null || password().isEmpty()) {
-            offline("KB_DB_PASSWORD 未设置");
+            offline("TASK_DB_PASSWORD/KB_DB_PASSWORD 未设置");
             return;
         }
+        if (!dbNameOf(url()).endsWith("_test")) {
+            throw new AssertionError("测试必须指向独立测试库（*_test），当前: " + url());
+        }
         String rootUrl = url().replaceFirst("jdbc:mysql://([^/]+)/[^?]*", "jdbc:mysql://$1/");
-        try (java.sql.Connection probe = java.sql.DriverManager.getConnection(rootUrl, user(), password())) {
+        try (Connection probe = DriverManager.getConnection(rootUrl, user(), password())) {
             if (!probe.isValid(2)) { offline("MySQL 不可达"); return; }
         } catch (Exception e) {
             offline("MySQL 不可达: " + e.getMessage());
@@ -71,8 +81,13 @@ public final class MysqlTaskSchedulerTest {
         } catch (Exception e) {
             ddl = "";
         }
-        if (!ddl.contains("CREATE TABLE task_spec") || !ddl.contains("idx_task_claimable")) {
-            throw new AssertionError("离线 schema 校验失败");
+        if (!ddl.contains("CREATE TABLE IF NOT EXISTS task_spec") || !ddl.contains("idx_task_claimable")) {
+            throw new AssertionError("离线 schema 校验失败（需幂等建表语句与抢占索引）");
+        }
+        String executed = java.util.Arrays.stream(ddl.split("\\R"))
+                .map(line -> line.replaceFirst("--.*$", "")).reduce("", (a, b) -> a + b + "\n").toUpperCase();
+        if (executed.contains("DROP TABLE") || executed.contains("TRUNCATE") || executed.contains("DELETE FROM")) {
+            throw new AssertionError("离线校验失败：初始化脚本不得包含破坏性语句");
         }
         System.out.println("SKIP task.MysqlTaskSchedulerTest: " + reason);
         System.out.println("PASS task.MysqlTaskSchedulerTest: offline schema check only");
@@ -82,25 +97,6 @@ public final class MysqlTaskSchedulerTest {
         return "t" + UUID.randomUUID().toString().replace("-", "").substring(0, 10) + "-";
     }
 
-    private static void runReal() throws Exception {
-        String p = prefix();
-        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
-            // 只有专属测试库（库名含 test）才允许清空；对共享库拒绝清空（避免误删）。
-            String db = dbNameOf(url());
-            if (db.contains("test")) {
-                s.resetData(); // 专属测试库：清掉上次运行残留，保证 claim() 只拿到本次任务
-            }
-            basicLifecycle(s, p);
-            concurrentRegister(p);
-            concurrentClaim(p);
-            recoverExpiredConcurrentAndBatch(s, p);
-            workerDrivesMysqlScheduler(s, p);
-        } finally {
-            cleanup(p);
-        }
-        System.out.println("PASS task.MysqlTaskSchedulerTest: real MySQL SKIP LOCKED claim, fencing, retry/DEAD, cancel, recover(batch+concurrent), concurrent register, worker on MySQL");
-    }
-
     private static String dbNameOf(String url) {
         int slash = url.indexOf('/', "jdbc:mysql://".length());
         if (slash < 0) return "";
@@ -108,11 +104,51 @@ public final class MysqlTaskSchedulerTest {
         return q > 0 ? url.substring(slash + 1, q) : url.substring(slash + 1);
     }
 
-    /** 按前缀清理本测试创建的任务（只删自己的，不清库）。 */
+    private static void runReal() throws Exception {
+        String p = prefix();
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
+            // 不做跨进程全表清理：每个测试进程只用本次 uuid 前缀创建/清理自己的数据，
+            // 多个测试进程共享 task_kb_test 时互不干扰（claim 竞争由唯一前缀任务隔离）。
+            dataSafety(s);
+            basicLifecycle(s, p);
+            concurrentRegister(p);
+            concurrentClaim(p);
+            recoverExpiredConcurrentAndBatch(s, p);
+            recoverExpiredVsClaimRace(s, p);
+            workerDrivesMysqlScheduler(s, p);
+            httpSharesMysqlDataSource(s, p);
+        } finally {
+            cleanup(p);
+        }
+        System.out.println("PASS task.MysqlTaskSchedulerTest: real MySQL SKIP LOCKED claim, fencing, retry/DEAD, cancel, "
+                + "recover(batch+concurrent+claim-race), concurrent register, worker + HTTP on MySQL");
+    }
+
+    /** 按前缀清理本测试创建的任务（只删自己的，不清库；多进程共享测试库时互不影响）。 */
     private static void cleanup(String p) throws Exception {
         try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
             s.deleteTasksWithPrefix(p);
         }
+    }
+
+    // ---- 0) 数据安全 ----
+
+    private static void dataSafety(MysqlTaskScheduler s) throws Exception {
+        String id = "guard-" + UUID.randomUUID().toString().substring(0, 8);
+        s.register(new TaskSpec(id, "h", 0, 1000, 0));
+        // 新构造器（模拟重启/新实例）不得清空已有数据
+        try (MysqlTaskScheduler reopened = new MysqlTaskScheduler(url(), user(), password())) {
+            check(reopened.get(id).status() == TaskStatus.PENDING, "重新构造调度器不得删除已有任务");
+        }
+        // Schema 初始化不得含破坏性语句；测试库名必须符合 *_test 约定
+        String schema = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "09-projects/project-03-task-platform/code/task/task_schema.sql"));
+        String executableSchema = java.util.Arrays.stream(schema.split("\\R"))
+                .map(line -> line.replaceFirst("--.*$", "")).reduce("", (a, b) -> a + b + "\n").toUpperCase();
+        check(!executableSchema.contains("DROP TABLE") && !executableSchema.contains("TRUNCATE")
+                && !executableSchema.contains("DELETE FROM"), "task_schema.sql 不得包含破坏性语句");
+        check(dbNameOf(url()).endsWith("_test"), "测试库名应以 _test 结尾: " + dbNameOf(url()));
+        s.deleteTask(id);
     }
 
     // ---- 1) 基础生命周期 ----
@@ -169,81 +205,105 @@ public final class MysqlTaskSchedulerTest {
         s.deleteTask(t5); // 不存在的删除应为无操作
     }
 
-    // ---- 2) 并发注册同一任务（同 spec 幂等 / 异 spec 冲突）----
+    // ---- 2) 并发注册同一任务（20 连接：同 spec 幂等 / 异 spec 冲突 / 不同 ID 全部成功）----
 
     private static void concurrentRegister(String p) throws Exception {
+        final int n = 20;
+        // 2a) 同 taskId 同 spec：全部幂等成功，数据库只 1 条
         final String same = p + "same";
-        final int n = 8;
+        ConcurrentOutcome sameOutcome = registerConcurrently(n, i -> new TaskSpec(same, "h", 1, 1000, 0));
+        check(sameOutcome.errors.isEmpty(), "并发注册（同 spec）不应抛异常: " + sameOutcome.errors);
+        check(sameOutcome.ok.get() == n && sameOutcome.conflict.get() == 0,
+                "同 taskId 同 spec 并发注册应全部幂等成功: ok=" + sameOutcome.ok.get() + " conflict=" + sameOutcome.conflict.get());
+        check(countRows(same) == 1, "同 taskId 同 spec 并发注册后数据库只应有 1 条");
+
+        // 2b) 同 taskId 异 spec：恰好 1 成功，其余明确冲突；数据库仅 1 条，且只有获胜 spec 能幂等重放
+        final String diff = p + "diff";
+        ConcurrentOutcome diffOutcome = registerConcurrently(n, i -> new TaskSpec(diff, "h", i, 1000, 0));
+        check(diffOutcome.errors.isEmpty(), "并发异 spec 注册不应抛非冲突异常: " + diffOutcome.errors);
+        check(diffOutcome.ok.get() == 1 && diffOutcome.conflict.get() == n - 1,
+                "同 taskId 异 spec 并发注册应恰好 1 成功其余冲突: ok=" + diffOutcome.ok.get()
+                        + " conflict=" + diffOutcome.conflict.get());
+        check(countRows(diff) == 1, "异 spec 并发注册后数据库只应有 1 条");
+        int winnerRetries = diffOutcome.winnerSpec[0] == null ? -1 : diffOutcome.winnerSpec[0].maxRetries();
+        check(winnerRetries >= 0, "应记录获胜 spec");
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
+            int idempotentReplays = 0;
+            for (int i = 0; i < n; i++) {
+                try {
+                    s.register(new TaskSpec(diff, "h", i, 1000, 0));
+                    idempotentReplays++;
+                    check(i == winnerRetries, "只有获胜 spec 能幂等重放: i=" + i + " winner=" + winnerRetries);
+                } catch (IllegalStateException conflict) {
+                    check(i != winnerRetries, "获胜 spec 必须能幂等重放: i=" + i);
+                }
+            }
+            check(idempotentReplays == 1, "应恰好 1 个 spec 幂等重放: " + idempotentReplays);
+        }
+
+        // 2c) 不同 taskId 并发注册：全部成功，各 1 条
+        final String base = p + "multi-";
+        ConcurrentOutcome multi = registerConcurrently(n, i -> new TaskSpec(base + i, "h", 1, 1000, 0));
+        check(multi.errors.isEmpty(), "不同 ID 并发注册不应抛异常: " + multi.errors);
+        check(multi.ok.get() == n && multi.conflict.get() == 0,
+                "不同 ID 并发注册应全部成功: ok=" + multi.ok.get() + " conflict=" + multi.conflict.get());
+        for (int i = 0; i < n; i++) check(countRows(base + i) == 1, "每个不同 ID 应各有 1 条: " + base + i);
+    }
+
+    @FunctionalInterface
+    private interface SpecFactory {
+        TaskSpec forIndex(int index);
+    }
+
+    private static final class ConcurrentOutcome {
+        final AtomicInteger ok = new AtomicInteger();
+        final AtomicInteger conflict = new AtomicInteger();
+        final TaskSpec[] winnerSpec = new TaskSpec[1];
+        final List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+    }
+
+    /** 启动 n 个线程（各自新建独立连接）并发注册，收集成功/冲突/其它异常（线程安全容器）。 */
+    private static ConcurrentOutcome registerConcurrently(int n, SpecFactory specs) throws Exception {
+        ConcurrentOutcome outcome = new ConcurrentOutcome();
         ExecutorService pool = Executors.newFixedThreadPool(n);
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(n);
-        AtomicInteger ok = new AtomicInteger();
-        AtomicInteger conflict = new AtomicInteger();
-        List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
         try {
             for (int i = 0; i < n; i++) {
+                final int idx = i;
                 pool.submit(() -> {
+                    TaskSpec spec = specs.forIndex(idx);
                     try (MysqlTaskScheduler inst = new MysqlTaskScheduler(url(), user(), password())) {
                         start.await(5, TimeUnit.SECONDS);
-                        inst.register(new TaskSpec(same, "h", 1, 1000, 0));
-                        ok.incrementAndGet();
+                        inst.register(spec);
+                        outcome.winnerSpec[0] = spec;
+                        outcome.ok.incrementAndGet();
                     } catch (IllegalStateException e) {
-                        conflict.incrementAndGet();
+                        outcome.conflict.incrementAndGet();
                     } catch (Throwable t) {
-                        errors.add(t);
+                        outcome.errors.add(t);
                     } finally {
                         done.countDown();
                     }
                 });
             }
             start.countDown();
-            check(done.await(30, TimeUnit.SECONDS), "并发注册超时");
+            check(done.await(60, TimeUnit.SECONDS), "并发注册超时");
         } finally {
             pool.shutdownNow();
             pool.awaitTermination(5, TimeUnit.SECONDS);
         }
-        check(errors.isEmpty(), "并发注册（同 spec）不应抛异常: " + errors);
-        check(ok.get() == n && conflict.get() == 0,
-                "同 taskId 同 spec 并发注册应全部幂等成功: ok=" + ok.get() + " conflict=" + conflict.get());
+        return outcome;
+    }
 
-        // 异 spec 并发注册同一 taskId：必须全部冲突（不能有一个插入成功覆盖）
-        final String diff = p + "diff";
-        ExecutorService pool2 = Executors.newFixedThreadPool(n);
-        CountDownLatch start2 = new CountDownLatch(1);
-        CountDownLatch done2 = new CountDownLatch(n);
-        AtomicInteger created = new AtomicInteger();
-        AtomicInteger conflicted = new AtomicInteger();
-        List<Throwable> errors2 = Collections.synchronizedList(new ArrayList<>());
-        try {
-            for (int i = 0; i < n; i++) {
-                final int idx = i;
-                pool2.submit(() -> {
-                    try (MysqlTaskScheduler inst = new MysqlTaskScheduler(url(), user(), password())) {
-                        start2.await(5, TimeUnit.SECONDS);
-                        // 每个连接用不同 spec（maxRetries 不同）→ 最多 1 个成功，其余冲突
-                        inst.register(new TaskSpec(diff, "h", idx, 1000, 0));
-                        created.incrementAndGet();
-                    } catch (IllegalStateException e) {
-                        conflicted.incrementAndGet();
-                    } catch (Throwable t) {
-                        errors2.add(t);
-                    } finally {
-                        done2.countDown();
-                    }
-                });
+    private static int countRows(String taskId) throws Exception {
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             var ps = c.prepareStatement("SELECT COUNT(*) FROM task_spec WHERE task_id=?")) {
+            ps.setString(1, taskId);
+            try (var rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
             }
-            start2.countDown();
-            check(done2.await(30, TimeUnit.SECONDS), "并发异 spec 注册超时");
-        } finally {
-            pool2.shutdownNow();
-            pool2.awaitTermination(5, TimeUnit.SECONDS);
-        }
-        check(errors2.isEmpty(), "并发异 spec 注册不应抛非冲突异常: " + errors2);
-        check(created.get() == 1 && conflicted.get() == n - 1,
-                "同 taskId 异 spec 并发注册应恰好 1 成功其余冲突: created=" + created.get() + " conflict=" + conflicted.get());
-        // 最终该 taskId 只有一个任务，且 spec 与第一个成功的那个一致
-        try (MysqlTaskScheduler checkS = new MysqlTaskScheduler(url(), user(), password())) {
-            check(checkS.get(diff).taskId().equals(diff), "最终任务存在");
         }
     }
 
@@ -262,6 +322,8 @@ public final class MysqlTaskSchedulerTest {
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(workers);
         AtomicInteger claimed = new AtomicInteger();
+        AtomicInteger notClaimed = new AtomicInteger();
+        AtomicInteger timeouts = new AtomicInteger();
         Set<String> claimedIds = Collections.synchronizedSet(new HashSet<>());
         AtomicInteger duplicates = new AtomicInteger();
         List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
@@ -270,39 +332,56 @@ public final class MysqlTaskSchedulerTest {
                 final int idx = i;
                 pool.submit(() -> {
                     try (MysqlTaskScheduler instance = new MysqlTaskScheduler(url(), user(), password())) {
-                        start.await(5, TimeUnit.SECONDS);
+                        if (!start.await(5, TimeUnit.SECONDS)) { timeouts.incrementAndGet(); return; }
                         Task t = instance.claim("worker-" + idx, 10_000);
                         if (t != null) {
                             claimed.incrementAndGet();
                             if (!claimedIds.add(t.spec.taskId())) duplicates.incrementAndGet();
+                        } else {
+                            notClaimed.incrementAndGet();
                         }
                     } catch (Throwable t) {
-                        errors.add(t); // 不吞异常：保留具体原因
+                        errors.add(t);
                     } finally {
                         done.countDown();
                     }
                 });
             }
             start.countDown();
-            check(done.await(30, TimeUnit.SECONDS), "并发抢占超时");
+            check(done.await(60, TimeUnit.SECONDS), "并发抢占超时");
         } finally {
             pool.shutdownNow();
             pool.awaitTermination(5, TimeUnit.SECONDS);
         }
-        check(errors.isEmpty(), "并发 claim 不应有异常: " + errors);
-        check(claimed.get() == tasks, "20 个独立连接应各抢到 1 个任务（共 " + tasks + "）: " + claimed.get()
-                + (errors.isEmpty() ? "" : " errors=" + errors));
-        check(duplicates.get() == 0, "不得重复抢占同一任务: duplicates=" + duplicates.get());
+        String stats = "claimed=" + claimed.get() + " notClaimed=" + notClaimed.get()
+                + " duplicates=" + duplicates.get() + " timeouts=" + timeouts.get() + " errors=" + errors.size();
+        check(errors.isEmpty(), "并发 claim 不应有异常: " + errors + " | " + stats);
+        check(claimed.get() == tasks, "20 个独立连接应各抢到 1 个任务（共 " + tasks + "）: " + stats);
+        check(notClaimed.get() == 0 && timeouts.get() == 0, "不应有未领取或超时的连接: " + stats);
+        check(duplicates.get() == 0, "不得重复抢占同一任务: " + stats);
         check(claimedIds.size() == tasks, "应覆盖全部 " + tasks + " 个任务: " + claimedIds.size());
+
+        // 数据库侧校验：每条任务 status=RUNNING、owner 唯一、lease_token=1、attempts=1
+        Set<String> owners = new HashSet<>();
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
+            for (String id : claimedIds) {
+                TaskView v = s.get(id);
+                check(v.status() == TaskStatus.RUNNING, "DB 中应为 RUNNING: " + v);
+                check(v.leaseToken() == 1, "首次抢占 token 应为 1: " + v);
+                check(v.attempts() == 1, "首次抢占 attempts 应为 1: " + v);
+                check(v.owner() != null && v.owner().startsWith("worker-"), "owner 应为抢占者: " + v);
+                check(owners.add(v.owner()), "同一 owner 不应领取两条任务: " + v.owner());
+            }
+        }
     }
 
     // ---- 4) recoverExpired：并发恢复 + 批量上限 ----
 
     private static void recoverExpiredConcurrentAndBatch(MysqlTaskScheduler s, String p) throws Exception {
-        // 先清掉本测试前面阶段自己创建的任务（避免它们的可抢占状态干扰下面的 claim 断言）
         s.deleteTasksWithPrefix(p + "race-");
-        s.deleteTasksWithPrefix(p + "same");
-        s.deleteTasksWithPrefix(p + "diff");
+        s.deleteTasksWithPrefix(p + "multi-");
+        s.deleteTask(p + "same");
+        s.deleteTask(p + "diff");
         // 4a) 并发两恢复者恢复多条过期任务
         final int n = 12;
         final String rp = p + "rec-";
@@ -311,7 +390,6 @@ public final class MysqlTaskSchedulerTest {
             Task c = s.claim("dead-" + i, 1000);
             check(c != null && c.spec.taskId().startsWith(rp), "过期任务应可抢占: " + c);
         }
-        // 两个独立连接并发 recoverExpired（租约已过期：1000+100 < 5000）
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(2);
@@ -331,7 +409,7 @@ public final class MysqlTaskSchedulerTest {
                 });
             }
             start.countDown();
-            check(done.await(30, TimeUnit.SECONDS), "并发恢复超时");
+            check(done.await(60, TimeUnit.SECONDS), "并发恢复超时");
         } finally {
             pool.shutdownNow();
             pool.awaitTermination(5, TimeUnit.SECONDS);
@@ -341,13 +419,14 @@ public final class MysqlTaskSchedulerTest {
         for (int i = 0; i < n; i++) {
             TaskView v = s.get(rp + i);
             check(v.status() == TaskStatus.FAILED, "恢复后应为 FAILED: " + v);
+            check(v.leaseToken() == 1, "恢复不应改变 token: " + v);
         }
-        // 恢复后可被其他 Worker 正确领取
-        Task next = s.claim("fresh-worker", 5001);
+        Task next = s.claim(rp + "0", "fresh-worker", 5001);
         check(next != null && next.spec.taskId().startsWith(rp), "恢复后任务应可被重新抢占: " + next);
-        s.complete(next.spec.taskId(), next.leaseToken, "ok", 5002);
+        check(s.complete(next.spec.taskId(), next.leaseToken, "ok", 5002), "恢复后新 token 应可提交");
+        check(!s.complete(next.spec.taskId(), 1, "old", 5003), "旧 token 应被拒");
 
-        // 4b) 批量上限：超过 MAX_RECOVER_BATCH 的过期任务分批恢复
+        // 4b) 批量上限：超过 MAX_RECOVER_BATCH 的过期任务分批恢复，返回值是实际成功数
         final String bp = p + "batch-";
         int count = MysqlTaskScheduler.MAX_RECOVER_BATCH + 5;
         for (int i = 0; i < count; i++) {
@@ -359,20 +438,157 @@ public final class MysqlTaskSchedulerTest {
                 "首批应恰好恢复上限 " + MysqlTaskScheduler.MAX_RECOVER_BATCH + ": " + first);
         int second = s.recoverExpired(20_001);
         check(second >= 5, "第二批应恢复剩余: " + second);
+        // 自定义 batchSize
+        final String bs = p + "bsize-";
+        for (int i = 0; i < 3; i++) {
+            s.register(new TaskSpec(bs + i, "h", 1, 100, 0));
+            s.claim("dead-bs", 30_000);
+        }
+        check(s.recoverExpired(40_000, 2) == 2, "batchSize=2 应只恢复 2 条");
+        check(s.recoverExpired(40_001, 2) == 1, "剩余 1 条应可继续恢复");
     }
 
-    // ---- 5) TaskWorker 直接驱动 MySQL 调度器 ----
+    // ---- 5) recoverExpired 与 claim 交叉竞争 ----
 
-    private static void workerDrivesMysqlScheduler(MysqlTaskScheduler s, String p) {
+    private static void recoverExpiredVsClaimRace(MysqlTaskScheduler s, String p) throws Exception {
+        for (int round = 0; round < 8; round++) {
+            final int roundNo = round;
+            final String id = p + "cr-" + round;
+            final boolean recoveryFirst = round % 2 == 0;
+            s.register(new TaskSpec(id, "h", 2, 100, 0));
+            // 用定向 claim 避免其他测试残留的 PENDING/FAILED 任务干扰抢占结果
+            Task first = s.claim(id, "dead-worker", 1000);
+            check(first != null && first.spec.taskId().equals(id) && first.leaseToken == 1, "初始抢占应拿到目标: " + first);
+            // 两个线程同时操作：一个 recoverExpired，一个 claim（租约已过期：1000+100 < 2000）。
+            // 通过 sleep/调度让两种先后顺序都出现：奇数轮让 claim 先抢到行锁，偶数轮让 recover 先抢到行锁。
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            CountDownLatch start = new CountDownLatch(1);
+            CountDownLatch done = new CountDownLatch(2);
+            AtomicInteger recovered = new AtomicInteger();
+            List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+            final Task[] claimed = new Task[1];
+            pool.submit(() -> {
+                try (MysqlTaskScheduler inst = new MysqlTaskScheduler(url(), user(), password())) {
+                    start.await(5, TimeUnit.SECONDS);
+                    if (!recoveryFirst) Thread.sleep(80);
+                    recovered.set(inst.recoverExpired(2000));
+                } catch (Throwable t) {
+                    errors.add(t);
+                } finally {
+                    done.countDown();
+                }
+            });
+            pool.submit(() -> {
+                try (MysqlTaskScheduler inst = new MysqlTaskScheduler(url(), user(), password())) {
+                    start.await(5, TimeUnit.SECONDS);
+                    if (recoveryFirst) Thread.sleep(80);
+                    claimed[0] = inst.claim("fresh-worker-" + roundNo, 2000);
+                } catch (Throwable t) {
+                    errors.add(t);
+                } finally {
+                    done.countDown();
+                }
+            });
+            start.countDown();
+            check(done.await(60, TimeUnit.SECONDS), "claim/recover 竞争超时");
+            pool.shutdownNow();
+            pool.awaitTermination(5, TimeUnit.SECONDS);
+            check(errors.isEmpty(), "claim/recover 竞争不应有异常: " + errors);
+
+            TaskView v = s.get(id);
+            boolean claimsIt = claimed[0] != null && claimed[0].spec.taskId().equals(id);
+            // 合法结果只有以下几种（同一过期任务不会既被恢复又被重新领取）：
+            // a) claim 赢得行锁：RUNNING token=2，recover 恢复数为 0；
+            // b) recover 赢得行锁：FAILED token=1（recovered=1）；若 claim 随后读到 FAILED 且退避已到，
+            //    可能再领走 → RUNNING token=2（此时 claim.token 必须为 2）。
+            boolean claimWon = v.status() == TaskStatus.RUNNING && v.leaseToken() == 2 && recovered.get() == 0;
+            boolean recoverWon = v.status() == TaskStatus.FAILED && v.leaseToken() == 1 && recovered.get() == 1;
+            boolean recoverThenClaim = v.status() == TaskStatus.RUNNING && v.leaseToken() == 2 && recovered.get() == 1;
+            check(claimWon || recoverWon || recoverThenClaim,
+                    "最终状态必须是合法迁移结果: recovered=" + recovered.get()
+                            + " claimsIt=" + claimsIt + " view=" + v);
+            if (claimWon) {
+                check(claimsIt, "RUNNING token=2 必须来自本次 claim: " + v);
+                check(!s.complete(id, 1, "old-token", 2001), "旧 token 必须被拒绝: " + v);
+                check(s.complete(id, claimed[0].leaseToken, "new-ok", 2001), "新 token 应可提交: " + v);
+            } else if (recoverThenClaim) {
+                check(claimsIt && claimed[0].leaseToken == 2,
+                        "recover 后重新领取的新 token 必须为 2: " + claimed[0]);
+                check(s.complete(id, 1, "old-token", 2001) == false, "旧 token 必须被拒绝: " + v);
+            } else {
+                check(!claimsIt, "recover 赢得竞争时 claim 不应同时成功: " + claimed[0]);
+            }
+        }
+    }
+
+    // ---- 6) TaskWorker 直接驱动 MySQL 调度器 ----
+
+    private static void workerDrivesMysqlScheduler(MysqlTaskScheduler s, String p) throws Exception {
+        // 先清理此前阶段残留的可抢占任务，避免 Worker 的普通 claim 领取到其他任务
+        s.deleteTasksWithPrefix(p);
         String okId = p + "wk-ok";
         s.register(new TaskSpec(okId, "ok", 0, 5000, 0));
-        TaskRegistry registry = TaskWorker.defaultRegistry(java.util.Map.of(
+        TaskRegistry registry = TaskWorker.defaultRegistry(Map.of(
                 "ok", task -> ExecutionResult.ok("done-" + task.spec.taskId())));
-        TaskWorker worker = new TaskWorker(s, registry, "mysql-worker-1"); // 依赖端口，不是 WAL 实现
-        TaskView v = worker.pollOnce(100);
+        TaskWorker worker = new TaskWorker(s, registry, "mysql-worker-1");
+        TaskView v = worker.pollOnce(System.currentTimeMillis());
         check(v != null && v.taskId().equals(okId) && v.status() == TaskStatus.SUCCEEDED
                         && ("done-" + okId).equals(v.result()),
                 "TaskWorker 应能执行 MySQL 调度器领取的任务: " + v);
         check(s.get(okId).status() == TaskStatus.SUCCEEDED, "MySQL 中状态应 SUCCEEDED");
+
+        // 过期租约下旧 Worker 提交失败
+        String staleId = p + "wk-stale";
+        s.register(new TaskSpec(staleId, "slow", 1, 100, 0));
+        long[] clock = {1000};
+        TaskRegistry slowRegistry = new TaskRegistry();
+        slowRegistry.register("slow", (task, nowMs) -> { clock[0] = 5000; return ExecutionResult.ok("too-late"); });
+        TaskWorker staleWorker = new TaskWorker(s, slowRegistry, "mysql-worker-stale", () -> clock[0]);
+        TaskView stale = staleWorker.pollOnce();
+        check(stale != null && stale.status() != TaskStatus.SUCCEEDED,
+                "执行耗时超租约，旧 Worker 提交必须被拒: " + stale);
+        check(!"too-late".equals(stale.result()), "旧 Worker 结果不得写入: " + stale);
+    }
+
+    // ---- 7) HTTP 端点与 Worker 共用同一 MySQL 数据源 ----
+
+    private static void httpSharesMysqlDataSource(MysqlTaskScheduler s, String p) throws Exception {
+        try (TaskHttpServer http = new TaskHttpServer(s, 0, 8, 32)) {
+            http.start();
+            String base = "http://127.0.0.1:" + http.port();
+            java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                    .connectTimeout(java.time.Duration.ofSeconds(3)).build();
+            String id = p + "http-1";
+            java.net.http.HttpResponse<String> r1 = client.send(java.net.http.HttpRequest.newBuilder()
+                    .uri(java.net.URI.create(base + "/tasks"))
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(
+                            "{\"taskId\":\"" + id + "\",\"handler\":\"ok\",\"maxRetries\":1,\"timeoutMs\":5000}"))
+                    .build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+            check(r1.statusCode() == 201, "HTTP 注册应写入 MySQL 并返回 201: " + r1.body());
+            check(s.get(id).status() == TaskStatus.PENDING, "HTTP 注册后 MySQL 中应可见该任务");
+            // Worker 从 MySQL 领取并执行，HTTP 查询看到结果
+            TaskRegistry registry = TaskWorker.defaultRegistry(Map.of(
+                    "ok", task -> ExecutionResult.ok("done-" + task.spec.taskId())));
+            TaskWorker worker = new TaskWorker(s, registry, "mysql-http-worker");
+            worker.pollOnce(System.currentTimeMillis());
+            java.net.http.HttpResponse<String> view = client.send(java.net.http.HttpRequest.newBuilder()
+                    .uri(java.net.URI.create(base + "/tasks/" + id)).GET().build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            check(view.statusCode() == 200 && view.body().contains("SUCCEEDED") && view.body().contains("done-" + id),
+                    "HTTP 查询应看到 Worker 写回 MySQL 的结果: " + view.body());
+            // HTTP 取消同一数据源中的任务
+            String cid = p + "http-2";
+            client.send(java.net.http.HttpRequest.newBuilder()
+                    .uri(java.net.URI.create(base + "/tasks"))
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(
+                            "{\"taskId\":\"" + cid + "\",\"handler\":\"ok\",\"maxRetries\":0,\"timeoutMs\":5000}"))
+                    .build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+            java.net.http.HttpResponse<String> cancel = client.send(java.net.http.HttpRequest.newBuilder()
+                    .uri(java.net.URI.create(base + "/tasks/" + cid + "/cancel"))
+                    .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            check(cancel.statusCode() == 200 && s.get(cid).status() == TaskStatus.CANCELLED,
+                    "HTTP 取消后 MySQL 中应为 CANCELLED: " + cancel.body());
+        }
     }
 }

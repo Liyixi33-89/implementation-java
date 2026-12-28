@@ -27,8 +27,16 @@ public interface TaskSchedulerApi {
     /** 取消：终态不可取消（返回 false）；取消使在途 token 失效。 */
     boolean cancel(String taskId, long nowMs);
 
-    /** 扫描过期租约的 RUNNING 任务：标记 FAILED（可重试）或 DEAD，返回恢复数量。 */
+    /** 扫描过期租约的 RUNNING 任务：标记 FAILED（可重试）或 DEAD，返回实际恢复数量。 */
     int recoverExpired(long nowMs);
+
+    /**
+     * 分批恢复：一次最多锁定 batchSize 行（实现可设上限），返回**本次实际成功恢复**的数量。
+     * 竞争失败或被其他恢复者/claim 抢走的行不计入返回值。
+     */
+    default int recoverExpired(long nowMs, int batchSize) {
+        throw new UnsupportedOperationException("当前调度器实现不支持分批恢复: batchSize=" + batchSize);
+    }
 
     /**
      * 门禁入口：端口契约自检。
@@ -41,7 +49,7 @@ public interface TaskSchedulerApi {
         if (task.status != TaskStatus.PENDING || task.leaseToken != 0) {
             throw new AssertionError("新任务应 PENDING 且 token=0");
         }
-        // 端口方法签名自检：接口必须声明这 7 个方法（WAL / MySQL 两个实现共享）
+        // 端口方法签名自检：接口必须声明这 8 个方法（WAL / MySQL 两个实现共享；recoverExpired 有单参数与分批两个重载）
         for (String name : new String[]{"register", "get", "list", "claim", "complete", "fail", "cancel", "recoverExpired"}) {
             boolean found = false;
             for (var m : TaskSchedulerApi.class.getDeclaredMethods()) {

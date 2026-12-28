@@ -19,9 +19,17 @@ public final class TaskModels {
             if (handler == null || handler.isBlank()) throw new IllegalArgumentException("handler 不能为空");
             if (maxRetries < 0) throw new IllegalArgumentException("maxRetries 不能为负");
             if (timeoutMs <= 0) throw new IllegalArgumentException("timeoutMs 必须为正");
+            if (timeoutMs > MAX_TIME_MS) throw new IllegalArgumentException("timeoutMs 过大: " + timeoutMs);
             // 退避时间必须非负：0 表示立即重试；负数会让 nextRunAtMs 早于当前时间，语义混乱
             if (retryBackoffMs < 0) throw new IllegalArgumentException("retryBackoffMs 不能为负");
+            if (retryBackoffMs > MAX_TIME_MS) throw new IllegalArgumentException("retryBackoffMs 过大: " + retryBackoffMs);
         }
+
+        /**
+         * 单个时长字段上限：保留余量。真实秒级时间戳毫秒约 2^41，叠加该上限后仍远小于 Long.MAX_VALUE，
+         * 避免 nowMs + timeoutMs / retryBackoffMs 在 claim / fail 计算时回绕成负数。
+         */
+        public static final long MAX_TIME_MS = 1L << 45;
     }
 
     public static final class Task {
@@ -97,6 +105,15 @@ public final class TaskModels {
         try { new TaskSpec("t4", "demo", 0, 1000, -1); } catch (IllegalArgumentException e) { invalid = true; }
         check(invalid, "负 retryBackoffMs 应拒绝");
         check(new TaskSpec("t5", "demo", 0, 1000, 0).retryBackoffMs() == 0, "retryBackoffMs=0 表示立即重试，应允许");
+        invalid = false;
+        try { new TaskSpec("t6", "demo", 0, TaskSpec.MAX_TIME_MS + 1, 0); } catch (IllegalArgumentException e) { invalid = true; }
+        check(invalid, "超大 timeoutMs 应被拒绝（防时间计算溢出）");
+        invalid = false;
+        try { new TaskSpec("t7", "demo", 0, 1000, TaskSpec.MAX_TIME_MS + 1); } catch (IllegalArgumentException e) { invalid = true; }
+        check(invalid, "超大 retryBackoffMs 应被拒绝");
+        // 合法上限内的最大值允许（边界包含）
+        check(new TaskSpec("t8", "demo", 0, TaskSpec.MAX_TIME_MS, TaskSpec.MAX_TIME_MS).timeoutMs() == TaskSpec.MAX_TIME_MS,
+                "上限值应被接受");
         System.out.println("PASS task.TaskModels: spec validation, initial state");
     }
 }

@@ -79,9 +79,17 @@ public final class TaskScheduler implements TaskSchedulerApi {
                     default -> false;
                 };
                 if (!claimable) continue;
-                t.leaseToken++;
+                long newToken;
+                long deadline;
+                try {
+                    newToken = Math.incrementExact(t.leaseToken);
+                    deadline = Math.addExact(nowMs, t.spec.timeoutMs());
+                } catch (ArithmeticException overflow) {
+                    throw new IllegalStateException("claim 计算溢出: token/deadline 超出 long 范围", overflow);
+                }
+                t.leaseToken = newToken;
                 t.owner = worker;
-                t.leaseDeadlineMs = nowMs + t.spec.timeoutMs();
+                t.leaseDeadlineMs = deadline;
                 t.attempts++;
                 t.status = TaskStatus.RUNNING;
                 t.lastError = null;
@@ -124,7 +132,7 @@ public final class TaskScheduler implements TaskSchedulerApi {
             t.lastError = error;
             if (retryable && t.attempts <= t.spec.maxRetries()) {
                 t.status = TaskStatus.FAILED;
-                t.nextRunAtMs = nowMs + t.spec.retryBackoffMs();
+                t.nextRunAtMs = addExact(nowMs, t.spec.retryBackoffMs(), "fail nextRun");
                 audit("FAIL_RETRY " + taskId + " attempts=" + t.attempts);
                 appendWal("FAIL", taskId, String.valueOf(token), error == null ? "" : error, "true",
                         String.valueOf(t.nextRunAtMs));
@@ -146,7 +154,7 @@ public final class TaskScheduler implements TaskSchedulerApi {
                 return false;
             }
             t.status = TaskStatus.CANCELLED;
-            t.leaseToken++; // 使在途执行者 token 失效
+            t.leaseToken = Math.incrementExact(t.leaseToken); // 使在途执行者 token 失效
             audit("CANCEL " + taskId);
             appendWal("CANCEL", taskId, String.valueOf(t.leaseToken));
             return true;
@@ -155,9 +163,16 @@ public final class TaskScheduler implements TaskSchedulerApi {
 
     /** 扫描恢复：租约过期的 RUNNING 任务标回 FAILED（可重试）或 DEAD，供新执行者抢占。 */
     public int recoverExpired(long nowMs) {
+        return recoverExpired(nowMs, Integer.MAX_VALUE);
+    }
+
+    @Override
+    public int recoverExpired(long nowMs, int batchSize) {
+        if (batchSize <= 0) throw new IllegalArgumentException("batchSize 必须为正: " + batchSize);
         synchronized (lock) {
             int recovered = 0;
             for (Task t : tasks.values()) {
+                if (recovered >= batchSize) break;
                 if (t.status == TaskStatus.RUNNING && nowMs >= t.leaseDeadlineMs) {
                     if (t.attempts <= t.spec.maxRetries()) {
                         t.status = TaskStatus.FAILED;
@@ -176,6 +191,14 @@ public final class TaskScheduler implements TaskSchedulerApi {
 
     public List<String> audit() {
         synchronized (lock) { return new ArrayList<>(audit); }
+    }
+
+    private static long addExact(long a, long b, String what) {
+        try {
+            return Math.addExact(a, b);
+        } catch (ArithmeticException overflow) {
+            throw new IllegalStateException(what + " 溢出: " + a + " + " + b, overflow);
+        }
     }
 
     private void audit(String message) { audit.add(message); }

@@ -31,3 +31,47 @@ jobs:
 
       - name: Rule contracts
         run: python -B scripts/test_rule_contracts.py
+
+  mysql-integration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: task_kb_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Resolve MySQL JDBC driver
+        run: |
+          mkdir -p lib
+          curl -fsSL -o lib/mysql-connector-j-8.3.0.jar \
+            https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.3.0/mysql-connector-j-8.3.0.jar
+
+      - name: MySQL scheduler integration test
+        env:
+          TASK_TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/task_kb_test?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8
+          TASK_DB_USER: root
+          TASK_DB_PASSWORD: root
+        run: |
+          mkdir -p build/mysql-it
+          javac --release 21 -encoding UTF-8 -cp "lib/mysql-connector-j-8.3.0.jar" \
+            -d build/mysql-it \
+            09-projects/project-03-task-platform/code/task/*.java
+          java -cp "build/mysql-it:lib/mysql-connector-j-8.3.0.jar" task.MysqlTaskSchedulerTest \
+            | tee build/mysql-it.log
+          grep -q '^PASS task.MysqlTaskSchedulerTest:' build/mysql-it.log
+          ! grep -q '^SKIP task.MysqlTaskSchedulerTest:' build/mysql-it.log

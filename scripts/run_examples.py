@@ -55,18 +55,48 @@ def classify(main: str, stdout: str) -> str:
     return 'FAIL'
 
 
+# 同包依赖关系（示例可能依赖同包类，而示例清单只登记入口文件；编译与离线路径都会按需补入）
+SAME_PACKAGE_DEPENDENCIES = {
+    '09-projects/project-03-task-platform/code/task/TaskHttpServer.java': [
+        'TaskModels.java', 'TaskSchedulerApi.java', 'TaskScheduler.java', 'TaskWorker.java',
+        'MysqlTaskScheduler.java'],
+    '09-projects/project-03-task-platform/code/task/MysqlTaskSchedulerTest.java': [
+        'TaskModels.java', 'TaskSchedulerApi.java', 'TaskScheduler.java', 'TaskWorker.java',
+        'TaskHttpServer.java', 'MysqlTaskScheduler.java'],
+    # 项目二 seckill 示例依赖同包模型/服务类：此前 CI Run #46 因只编译入口文件而报 SeckillModels 找不到
+    '09-projects/project-02-high-concurrency-order/code/seckill/MysqlSeckillStore.java': [
+        'SeckillModels.java', 'SeckillStorePort.java', 'SeckillStore.java'],
+    '09-projects/project-02-high-concurrency-order/code/seckill/MysqlRegistryNodeStore.java': [
+        'RegistryNodeStore.java'],
+    '09-projects/project-02-high-concurrency-order/code/seckill/GatewaySecurityBoundaryDemo.java': [
+        'SeckillModels.java', 'ServiceRegistry.java', 'SeckillHttpServer.java', 'SeckillGateway.java',
+        'SeckillService.java', 'SeckillStorePort.java', 'SeckillStore.java', 'InMemoryStockStore.java',
+        'RateLimiter.java', 'RegistryNodeStore.java', 'RegistryWatcher.java', 'FileRegistryNodeStore.java'],
+    '09-projects/project-02-high-concurrency-order/code/seckill/MysqlReplicationDemo.java': ['SeckillModels.java'],
+}
+
+
+def sibling_sources(example: dict) -> list[str]:
+    """入口文件依赖的同包源文件（显式声明，避免把依赖第三方 jar 的同包类一起拖入离线编译）。"""
+    rel = example['path'].replace('\\', '/')
+    folder = (ROOT / example['path']).parent
+    return [str(folder / name) for name in SAME_PACKAGE_DEPENDENCIES.get(rel, [])]
+
+
 def offline_try(example: dict, output: Path, missing: list[str]) -> tuple[str, str]:
     """缺 jar 时：先尝试无 jar 编译 + 运行示例自带的离线校验。
 
     返回 (verdict, detail)：verdict 为 'SKIP'（离线校验跑通）或 'FAIL'（编译不过/没跑出标记）。
     说明：有些示例直接 import 第三方类（如 RocketMQ），无 jar 无法编译 —— 这属于「依赖缺失无法离线校验」，
     记 SKIP 并在输出里标明，不能算 PASS。
+    同包依赖（如 task.TaskHttpServer 依赖 task.TaskModels）会一起参与编译，否则单文件 javac 必然「找不到符号」。
     """
     main_class = example['main']
     try:
         run(['javac', '--release', '21', '-encoding', 'UTF-8', '-d', str(output),
-             str(ROOT / example['path'])], timeout=60)
-        result = run(['java', '-cp', str(output), main_class], timeout=60)
+             str(ROOT / example['path'])] + sibling_sources(example), timeout=60)
+        cp = os.pathsep.join([str(output)] + [str(M2 / rel) for rel in example.get('jars', [])])
+        result = run(['java', '-cp', cp, main_class], timeout=60)
         verdict = classify(main_class, result.stdout)
         return ('SKIP' if verdict != 'FAIL' else 'FAIL'), result.stdout.strip()
     except (RuntimeError, subprocess.TimeoutExpired, OSError) as error:
@@ -106,7 +136,7 @@ def main() -> int:
             is_third_party = bool(jars)
             try:
                 run(['javac', '--release', str(manifest['jdk_release']), '-encoding', 'UTF-8',
-                     '-cp', cp, '-d', str(output), str(ROOT / example['path'])],
+                     '-cp', cp, '-d', str(output), str(ROOT / example['path'])] + sibling_sources(example),
                     timeout=60 if is_third_party else 30)
                 run_timeout = int(example.get('timeout_seconds', 90 if is_third_party else 30))
                 result = run(['java', '-cp', cp, main_class], timeout=run_timeout)

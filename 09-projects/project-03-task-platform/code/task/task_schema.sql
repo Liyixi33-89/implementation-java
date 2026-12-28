@@ -1,11 +1,11 @@
 -- 项目三任务调度平台 MySQL 8.0 物理模型（InnoDB，utf8mb4）
 -- 对应 TaskSpec / Task 状态：PENDING / RUNNING / SUCCEEDED / FAILED / DEAD / CANCELLED
 -- 租约/fencing：lease_token 每次抢占递增；旧 token 提交必须被拒（条件更新 WHERE lease_token=? AND status='RUNNING'）
+--
+-- 说明：本文件只负责「建表 / 建索引 / 补齐缺失列」，不得包含 DROP TABLE / TRUNCATE / DELETE 等破坏性语句。
+-- 测试数据清理见 task_test_cleanup.sql（仅允许在独立测试库显式执行）。
 
-DROP TABLE IF EXISTS task_audit;
-DROP TABLE IF EXISTS task_spec;
-
-CREATE TABLE task_spec (
+CREATE TABLE IF NOT EXISTS task_spec (
     task_id           VARCHAR(64)  NOT NULL PRIMARY KEY,
     handler           VARCHAR(64)  NOT NULL,
     max_retries       INT          NOT NULL,
@@ -27,7 +27,7 @@ CREATE TABLE task_spec (
     KEY idx_task_owner (owner)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE task_audit (
+CREATE TABLE IF NOT EXISTS task_audit (
     audit_id BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
     task_id  VARCHAR(64)  NOT NULL,
     message  VARCHAR(512) NOT NULL,

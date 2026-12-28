@@ -44,10 +44,21 @@ public final class TaskHttpServer implements AutoCloseable {
     private final TaskSchedulerApi scheduler;
     private final HttpServer server;
     private final ExecutorService workers;
+    private final boolean ownsScheduler;
 
     /** scheduler 为端口类型：WAL 替身或真实 MySQL 实现都可直接接入 HTTP 管理端。 */
     public TaskHttpServer(TaskSchedulerApi scheduler, int port, int maxThreads, int queueCapacity) throws IOException {
+        this(scheduler, port, maxThreads, queueCapacity, false);
+    }
+
+    /**
+     * @param ownsScheduler close() 时是否同时关闭调度器（传入自建的 MysqlTaskScheduler 时置 true，
+     *                      避免入口进程退出后 JDBC 连接泄漏）
+     */
+    public TaskHttpServer(TaskSchedulerApi scheduler, int port, int maxThreads, int queueCapacity,
+                          boolean ownsScheduler) throws IOException {
         this.scheduler = scheduler;
+        this.ownsScheduler = ownsScheduler;
         this.workers = new ThreadPoolExecutor(Math.min(4, maxThreads), maxThreads, 30L, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<>(queueCapacity), new ThreadPoolExecutor.AbortPolicy());
         this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 128);
@@ -63,6 +74,9 @@ public final class TaskHttpServer implements AutoCloseable {
         server.stop(0);
         workers.shutdownNow();
         try { workers.awaitTermination(5, TimeUnit.SECONDS); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        if (ownsScheduler && scheduler instanceof AutoCloseable closeable) {
+            try { closeable.close(); } catch (Exception ignored) { }
+        }
     }
 
     private void handleTasks(HttpExchange exchange) throws IOException {
@@ -162,9 +176,13 @@ public final class TaskHttpServer implements AutoCloseable {
     private static String esc(String s) { return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\""); }
 
     public static void main(String[] args) throws Exception {
+        if ("mysql".equalsIgnoreCase(backend())) {
+            runMysql();
+            return;
+        }
         Path dir = Files.createTempDirectory("task-http-");
         try {
-            TaskScheduler scheduler = new TaskScheduler(dir.resolve("tasks.wal"));
+            TaskSchedulerApi scheduler = new TaskScheduler(dir.resolve("tasks.wal"));
             TaskRegistry registry = TaskWorker.defaultRegistry(Map.of(
                     "ok", task -> ExecutionResult.ok("done-" + task.spec.taskId()),
                     "flaky", task -> task.attempts < 2 ? ExecutionResult.retryable("boom") : ExecutionResult.ok("recovered")));
@@ -259,6 +277,64 @@ public final class TaskHttpServer implements AutoCloseable {
             Files.walk(dir).sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
                 try { Files.deleteIfExists(p); } catch (IOException ignored) {}
             });
+        }
+    }
+
+    /** 后端选择：-Dtask.http.backend=mysql 或 TASK_HTTP_BACKEND=mysql，默认 WAL 演示。 */
+    private static String backend() {
+        return System.getProperty("task.http.backend",
+                System.getenv().getOrDefault("TASK_HTTP_BACKEND", "wal"));
+    }
+
+    /** MySQL 真实后端：HTTP 注册/查询/取消与 Worker 执行共用同一个 MysqlTaskScheduler 数据源。 */
+    private static void runMysql() throws Exception {
+        String p = "http-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8) + "-";
+        try (MysqlTaskScheduler scheduler = new MysqlTaskScheduler();
+             TaskHttpServer http = new TaskHttpServer(scheduler, 0, 16, 128, true)) {
+            TaskRegistry registry = TaskWorker.defaultRegistry(Map.of(
+                    "ok", task -> ExecutionResult.ok("done-" + task.spec.taskId())));
+            TaskWorker worker = new TaskWorker(scheduler, registry, "mysql-http-worker");
+            http.start();
+            String base = "http://127.0.0.1:" + http.port();
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+            String okId = p + "ok";
+            String cancelId = p + "cancel";
+            try {
+                HttpResponse<String> r1 = post(client, base + "/tasks",
+                        "{\"taskId\":\"" + okId + "\",\"handler\":\"ok\",\"maxRetries\":1,\"timeoutMs\":5000}");
+                check(r1.statusCode() == 201 && r1.body().contains("PENDING"), "MySQL 后端注册应 201: " + r1.body());
+                check(scheduler.get(okId).status() == TaskStatus.PENDING, "注册后 MySQL 中应为 PENDING");
+                // 幂等 + 冲突
+                HttpResponse<String> again = post(client, base + "/tasks",
+                        "{\"taskId\":\"" + okId + "\",\"handler\":\"ok\",\"maxRetries\":1,\"timeoutMs\":5000}");
+                check(again.statusCode() == 201, "同 spec 重复注册应幂等 201: " + again.body());
+                HttpResponse<String> conflict = post(client, base + "/tasks",
+                        "{\"taskId\":\"" + okId + "\",\"handler\":\"ok\",\"maxRetries\":9,\"timeoutMs\":5000}");
+                check(conflict.statusCode() == 409 && conflict.body().contains("TASK_CONFLICT"),
+                        "同 ID 异 spec 应 409: " + conflict.body());
+                // Worker 执行 → 结果写回同一 MySQL 数据源
+                TaskView executed = worker.pollOnce(System.currentTimeMillis());
+                check(executed != null && okId.equals(executed.taskId()) && executed.status() == TaskStatus.SUCCEEDED,
+                        "Worker 应执行 MySQL 领取的任务: " + executed);
+                HttpResponse<String> after = get(client, base + "/tasks/" + okId);
+                check(after.statusCode() == 200 && after.body().contains("SUCCEEDED")
+                        && after.body().contains("done-" + okId), "HTTP 查询应看到 Worker 提交结果: " + after.body());
+                // 取消走同一数据源
+                post(client, base + "/tasks",
+                        "{\"taskId\":\"" + cancelId + "\",\"handler\":\"ok\",\"maxRetries\":0,\"timeoutMs\":5000}");
+                HttpResponse<String> cancel = post(client, base + "/tasks/" + cancelId + "/cancel", "");
+                check(cancel.statusCode() == 200 && cancel.body().contains("\"cancelled\":true"),
+                        "PENDING 应可取消: " + cancel.body());
+                check(scheduler.get(cancelId).status() == TaskStatus.CANCELLED, "MySQL 中应为 CANCELLED");
+                HttpResponse<String> cancelAgain = post(client, base + "/tasks/" + cancelId + "/cancel", "");
+                check(cancelAgain.statusCode() == 409, "已取消不可再取消");
+                // 列表来自同一 MySQL 数据源
+                HttpResponse<String> list = get(client, base + "/tasks");
+                check(list.statusCode() == 200 && list.body().contains(okId), "列表应包含注册任务");
+                System.out.println("PASS task.TaskHttpServer(mysql): HTTP register/query/cancel + Worker execute share one MysqlTaskScheduler");
+            } finally {
+                scheduler.deleteTasksWithPrefix(p);
+            }
         }
     }
 
