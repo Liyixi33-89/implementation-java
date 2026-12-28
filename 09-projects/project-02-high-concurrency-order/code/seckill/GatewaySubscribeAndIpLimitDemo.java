@@ -86,6 +86,7 @@ public final class GatewaySubscribeAndIpLimitDemo {
             registry.start();
             nodeA.start();
             registry.register("A", "127.0.0.1", nodeA.port());
+            gateway.setTrustedProxies("127.0.0.1"); // 显式信任本机代理后才会解析 X-Forwarded-For
             gateway.setRateLimitPerIp(2);
             gateway.start();
             HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();

@@ -2,6 +2,8 @@
 
 先基础后分布式，不在起步阶段堆四套大型系统。项目名按本页统一，避免早期建议中项目编号重复。
 
+状态定义（全仓库统一）：`implemented` 代码已实现 · `tested` 自动化/手动测试已执行通过 · `verified` 有可复查的真实环境验证证据 · `planned` 尚未实现。
+
 | 项目 | 定位 | 当前代码/范围 |
 | --- | --- | --- |
 | [01 用户与订单管理](project-01-order-system/README.md) | 基础业务切片 → 模块化电商后台 | JDK 21 分层工程 + WAL 持久化 + HttpServer E2E + 本地压测报告 + **真实 MySQL 8.0 InnoDB 适配器**（单事务/条件更新/`SKIP LOCKED` 领取/死锁重试/锁等待/多连接与跨进程并发实测）；Spring 集成 planned |

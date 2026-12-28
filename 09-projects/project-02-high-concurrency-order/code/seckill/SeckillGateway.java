@@ -23,8 +23,16 @@ import java.util.concurrent.atomic.AtomicLong;
  * 秒杀网关（统一入口 + 服务发现路由 + 失败重试 + 限流）：
  * - 客户端只打网关，网关从 ServiceRegistry 取健康节点，按轮询路由到后端 SeckillHttpServer；
  * - 后端连接失败/5xx → 自动换下一个健康节点重试（最多 2 次），避免单节点故障影响；
- * - 全局限流（每秒 N 请求）→ 超出返回 429（网关层挡掉流量，保护后端）；
+ * - 限流维度：接口 / 活动 / 用户 / IP / 全局；
  * - X-Activity-Id / 请求体 / 响应体原样透传。
+ *
+ * 安全边界（本地 Demo 语义，不等于生产可直接用）：
+ * - 身份：优先取认证层注入的 `X-Authenticated-User`（可信）；请求体里的 `userId` 仅在
+ *   未开启 {@code setRequireAuthenticatedUser(true)} 时兜底（客户端可控，按它限流可被换 id 绕过）。
+ * - IP：`X-Forwarded-For` 只在远端地址命中 {@code trustedProxies} 时才解析（从右往左取第一个非代理地址）；
+ *   默认不信任任何转发头，直接用 remote address。
+ * - 本地窗口限流（userWindows）只适合教学/单机：带 TTL 清理与容量上限；需要跨实例全局一致时用
+ *   {@link RedisTokenBucketRateLimiter}。
  *
  * 端点：POST /seckill/reserve（透传）、GET /gateway/stats（路由与限流计数）。
  */
@@ -132,16 +140,67 @@ public final class SeckillGateway implements AutoCloseable {
         if (key == null || key.isEmpty()) return true;
         if (rateLimiter != null) return rateLimiter.allow(key, limitPerSecond);
         long now = System.currentTimeMillis();
-        long[] w = userWindows.computeIfAbsent(key, k -> new long[]{now, 0});
+        sweepWindowsIfDue(now);
+        if (userWindows.size() >= WINDOW_MAX_ENTRIES && !userWindows.containsKey(key)) {
+            // 容量上限保护：极端情况（大量不同 key）下不继续膨胀，按无状态放行降级
+            return true;
+        }
+        long[] w = userWindows.computeIfAbsent(key, k -> new long[]{now, 0, now});
         synchronized (w) {
             if (now - w[0] >= 1000) { w[0] = now; w[1] = 0; }
+            w[2] = now;
             if (w[1] >= limitPerSecond) return false;
             w[1]++;
             return true;
         }
     }
 
+    /** 本地窗口限流记录：key -> [windowStartMs, count, lastSeenMs]。带 TTL 清理与容量上限（教学/单机用）。 */
     private final Map<String, long[]> userWindows = new ConcurrentHashMap<>();
+    /** 窗口记录 TTL：超过该时长未再访问的 key 会被清理，避免不同 userId/IP 持续增长导致无界内存。 */
+    private static final long WINDOW_TTL_MS = 60_000;
+    /** 本地窗口记录容量上限；超过时清理过期 key，仍超限则丢弃最旧记录（降级为无状态放行）。 */
+    private static final int WINDOW_MAX_ENTRIES = 50_000;
+    private volatile long lastSweepMs;
+
+    /** 清理过期窗口（每 1/4 TTL 触发一次，均摊 O(n) 扫描；仅在本地窗口模式下使用）。 */
+    private void sweepWindowsIfDue(long now) {
+        if (now - lastSweepMs < WINDOW_TTL_MS / 4) return;
+        synchronized (userWindows) {
+            if (now - lastSweepMs < WINDOW_TTL_MS / 4) return;
+            lastSweepMs = now;
+            userWindows.entrySet().removeIf(e -> now - e.getValue()[2] > WINDOW_TTL_MS);
+            if (userWindows.size() > WINDOW_MAX_ENTRIES) {
+                int toDrop = userWindows.size() - WINDOW_MAX_ENTRIES;
+                userWindows.entrySet().stream()
+                        .sorted(java.util.Comparator.comparingLong(e -> e.getValue()[2]))
+                        .limit(toDrop)
+                        .map(Map.Entry::getKey)
+                        .toList()
+                        .forEach(userWindows::remove);
+            }
+        }
+    }
+
+    /** 本地窗口记录数（测试/诊断用）。 */
+    public int localWindowEntryCount() { return userWindows.size(); }
+
+    /** 身份来源约束：true 时只接受认证层注入的 X-Authenticated-User，缺省则 401（防伪造 userId 绕过限流）。 */
+    private volatile boolean requireAuthenticatedUser;
+    /** 可信代理地址集合；为空表示不信任 X-Forwarded-For。 */
+    private volatile java.util.Set<String> trustedProxies = java.util.Set.of();
+    private final AtomicInteger untrustedForwardedRejected = new AtomicInteger();
+    private final AtomicInteger missingAuthUserRejected = new AtomicInteger();
+
+    public void setRequireAuthenticatedUser(boolean on) { this.requireAuthenticatedUser = on; }
+
+    public void setTrustedProxies(String... proxyIps) {
+        this.trustedProxies = proxyIps == null ? java.util.Set.of() : java.util.Set.of(proxyIps);
+    }
+
+    public int untrustedForwardedCount() { return untrustedForwardedRejected.get(); }
+    public int missingAuthUserCount() { return missingAuthUserRejected.get(); }
+
     /** 每 IP 限流阈值（<=0 表示不启用按 IP 限流；默认 0 保持与旧行为一致）。 */
     private volatile int rateLimitPerIp;
 
@@ -195,21 +254,53 @@ public final class SeckillGateway implements AutoCloseable {
         return p;
     }
 
-    private static String extractClientIp(HttpExchange ex) {
-        String forwarded = ex.getRequestHeaders().getFirst("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
-        }
-        return ex.getRemoteAddress() == null || ex.getRemoteAddress().getAddress() == null
+    /**
+     * 客户端 IP：只有远端地址在 trustedProxies 内时才解析 X-Forwarded-For；
+     * 解析规则按代理链从右往左，取第一个不属于可信代理的地址（XFF 左侧可被客户端伪造）。
+     * 未配置可信代理时忽略 XFF，直接用 remote address。
+     */
+    private String extractClientIp(HttpExchange ex) {
+        String remote = ex.getRemoteAddress() == null || ex.getRemoteAddress().getAddress() == null
                 ? null : ex.getRemoteAddress().getAddress().getHostAddress();
+        java.util.Set<String> trusted = trustedProxies;
+        if (remote == null || trusted.isEmpty() || !trusted.contains(remote)) {
+            String forwarded = ex.getRequestHeaders().getFirst("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank() && remote != null && trusted.isEmpty()) {
+                // 存在 XFF 但未配置可信代理：不采信，计数用于诊断
+                untrustedForwardedRejected.incrementAndGet();
+            }
+            return remote;
+        }
+        String chain = ex.getRequestHeaders().getFirst("X-Forwarded-For");
+        if (chain == null || chain.isBlank()) return remote;
+        String[] hops = chain.split(",");
+        for (int i = hops.length - 1; i >= 0; i--) {
+            String hop = hops[i].trim();
+            if (!hop.isEmpty() && !trusted.contains(hop)) return hop;
+        }
+        return remote;
+    }
+
+    /** 身份解析：认证层注入的 X-Authenticated-User 优先；请求体 userId 仅在未强制认证时兜底。 */
+    private String extractIdentity(HttpExchange ex, String body) {
+        String authenticated = ex.getRequestHeaders().getFirst("X-Authenticated-User");
+        if (authenticated != null && !authenticated.isBlank()) return authenticated.trim();
+        if (requireAuthenticatedUser) {
+            missingAuthUserRejected.incrementAndGet();
+            return null; // 调用方按 401 处理
+        }
+        return extractUserId(body);
     }
 
     private void handleReserve(HttpExchange ex) throws IOException {
         try {
             String activityId = ex.getRequestHeaders().getFirst("X-Activity-Id");
             String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            String userId = extractUserId(body);
+            String userId = extractIdentity(ex, body);
+            if (requireAuthenticatedUser && (userId == null || userId.isEmpty())) {
+                send(ex, 401, "{\"code\":\"UNAUTHENTICATED\",\"message\":\"需要认证后的 X-Authenticated-User\"}");
+                return;
+            }
             String clientIp = extractClientIp(ex);
             String path = normalizePath(ex.getRequestURI().getPath());
             // 限流顺序：按接口维度 → 按活动维度 → 按用户维度 → 按 IP 维度 → 全局限流兜底
@@ -274,7 +365,10 @@ public final class SeckillGateway implements AutoCloseable {
         }
         sb.append("},\"rateLimited\":").append(totalRateLimited.get())
                 .append(",\"failovers\":").append(totalFailovers.get())
-                .append(",\"cacheMismatches\":").append(cacheMismatches.get()).append('}');
+                .append(",\"cacheMismatches\":").append(cacheMismatches.get())
+                .append(",\"untrustedForwarded\":").append(untrustedForwardedRejected.get())
+                .append(",\"missingAuthUser\":").append(missingAuthUserRejected.get())
+                .append(",\"localWindows\":").append(userWindows.size()).append('}');
         send(ex, 200, sb.toString());
     }
 

@@ -40,6 +40,7 @@
 | 订阅缓存/重连/IP 限流 | [GatewaySubscribeAndIpLimitDemo.java](seckill/GatewaySubscribeAndIpLimitDemo.java) | 网关凭订阅缓存路由；注册 C 经 SSE 进缓存（2→3）；注册中心关闭后 watcher 重连次数 +1；同 IP 4 次 2 通过 2 个 429，换 IP 放行 |
 | 按接口限流 | [GatewayPerPathRateLimitDemo.java](seckill/GatewayPerPathRateLimitDemo.java) | `/seckill/reserve` 限 3/秒：8 次（不同用户+IP）→ 3 通过 5 拒绝；`?query` 与尾斜杠归一化后同桶（429）；1.2s 后恢复 |
 | 按活动限流 + 严格一致性 | [GatewayActivityLimitAndConsistencyDemo.java](seckill/GatewayActivityLimitAndConsistencyDemo.java) | 活动 500 限 2/秒 → 4 次 2 通过 2 拒绝，活动 501 同期 4 次全通过；严格一致性开：缓存过期(2) vs 注册中心(1) 时以注册中心为准并计入 `cacheMismatches` |
+| 安全边界 + 窗口清理 | [GatewaySecurityBoundaryDemo.java](seckill/GatewaySecurityBoundaryDemo.java) | 开启强制认证后无 `X-Authenticated-User` → 401；伪造 `X-Forwarded-For` 不换桶（仅在可信代理内才解析）；本地限流窗口 TTL 清理（2000 条 → 1 条） |
 | HTTP 端点 | [SeckillHttpServer.java](seckill/SeckillHttpServer.java) | `POST /seckill/reserve`、`GET /seckill/result/{no}`、订单 pay/cancel、`/internal/reconcile/{id}`、`/internal/rebuild/{id}`；返回语义按 §4.3；含每用户限流 429；内建 20 线程端到端 |
 | 重建协议测试 | [SeckillRebuildTest.java](seckill/SeckillRebuildTest.java) | §10.5 八步：epoch+1 fencing、REBUILDING 拒绝写入、旧 epoch Lua 返回 -3、负可售停重建转人工、在途未收敛不重建、重建后不丢不重、失败用新 epoch 重试 |
 | 对照压测入口 | [SeckillBenchmarkRunner.java](seckill/SeckillBenchmarkRunner.java) | 无参烟雾；`--bench` 两组对照（充足库存 vs 高竞争）输出总请求速率/有效成单速率/分位与对账结果 |
@@ -246,6 +247,13 @@ java -cp "$d;$jar" seckill.RegistryMysqlPersistDemo
 - 实测（`GatewayActivityLimitAndConsistencyDemo`）：`ACTIVITY-LIMIT 500 -> ok=2 limited=2 | 501 ok=4`；`CONSISTENCY strict=off cacheMismatches=0` → `strict=on cacheMismatches=3`。
 - ⚠️ `RegistryWatcher.close()` 不调 `HttpURLConnection.disconnect()`/`InputStream.close()`（chunked 流上会阻塞到服务端结束响应，实测把 1.8s 的用例拖到 31s 超时）→ 改为短读超时（500ms）循环 + `running` 标志，退出耗时 < 0.5s。
 
+## 安全边界（生产化前需注意）
+
+- **用户身份**：优先取 `X-Authenticated-User`（由认证层注入）；请求体 `userId` 仅在未开启 `setRequireAuthenticatedUser(true)` 时兜底，客户端可控、可换 id 绕过按用户限流。开启后缺认证头返回 401。
+- **客户端 IP**：`X-Forwarded-For` 只在远端地址命中 `setTrustedProxies(...)` 时才解析（按代理链从右往左取第一个非代理地址）；默认不信任任何转发头，直接用 remote address。
+- **本地限流器**：`userWindows` 只适合教学/单机——带 TTL 清理（60s）与容量上限（50_000，超出降级放行）；跨实例全局一致请用 `RedisTokenBucketRateLimiter`。
+- 上述约束不代表本地 Demo 不可运行；它们在 `GatewaySecurityBoundaryDemo` 中有对应断言。
+
 ## 当前边界
 
-已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**、**网关多实例高可用与注册中心快照持久化**、**网关跨实例共享限流（Redis 令牌桶）**、**注册中心 MySQL 持久化**、**网关按用户粒度限流**、**注册中心 SSE 变更推送**、**网关订阅缓存 + 断线重连**、**按 IP 维度限流**、**按接口维度限流（含路径归一化）**、**按活动 id 维度限流**、**订阅缓存与注册中心严格一致性校验**。**未实现**：限流桶按任意业务 key 配置化（当前为接口/活动/用户/IP 四类固定维度）。
+已实现意图优先预扣协议、崩溃恢复矩阵、`receipt` 丢失转 `RECONCILING`、二次确认对账（A/B/C 分级）、旧 epoch 命令拒绝、Outbox claim/confirm、HTTP 端点（含限流与返回语义、`/health` 健康检查）、冻结收敛重建（epoch/fencing）、本地对照压测、**真实 RocketMQ Outbox 投递与消费**、**真实 Redis Lua 栈压测**、**真实 MySQL 8.0 持久化**、**跨进程多实例并发（3 JVM 共享 MySQL+Redis）**、**Redis Cluster/Sentinel 路由与 MySQL 主从复制验证**、**Sentinel 自动故障切换与客户端重连**、**服务注册中心与健康驱动摘除/恢复**、**单机 vs Cluster 吞吐对照**、**注册中心多实例高可用（peer 同步）**、**网关层集成（路由/重试/限流）**、**网关多实例高可用与注册中心快照持久化**、**网关跨实例共享限流（Redis 令牌桶）**、**注册中心 MySQL 持久化**、**网关按用户粒度限流**、**注册中心 SSE 变更推送**、**网关订阅缓存 + 断线重连**、**按 IP 维度限流**、**按接口维度限流（含路径归一化）**、**按活动 id 维度限流**、**订阅缓存与注册中心严格一致性校验**、**身份/IP 可信来源约束与本地窗口 TTL/容量保护**。**未实现**：限流桶按任意业务 key 配置化（当前为接口/活动/用户/IP/全局五类固定维度）、真实认证授权层（OAuth/登录）。

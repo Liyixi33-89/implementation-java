@@ -35,4 +35,6 @@
 
 **已覆盖（按活动限流 + 缓存严格一致性）**：`GatewayActivityLimitAndConsistencyDemo`（活动 500 限 2/秒 → 4 次 2 通过 2 拒绝、活动 501 同期 4 次全通过；`setStrictConsistency(true)` 时缓存过期(2) vs 注册中心(1) 以注册中心为准并计入 `cacheMismatches`）。
 
-**尚未覆盖**：限流桶按任意业务 key 配置化（planned）。
+**已覆盖（安全边界 + 本地窗口清理）**：`GatewaySecurityBoundaryDemo`（强制认证下无 `X-Authenticated-User` → 401；伪造 `X-Forwarded-For` 不换桶；可信代理才解析 XFF；本地限流窗口 TTL 清理 2000 条 → 1 条）。
+
+**尚未覆盖**：限流桶按任意业务 key 配置化、真实认证授权层（planned）。

@@ -40,7 +40,11 @@
 
 ## 当前交付边界
 
-这是学习与实战知识库：[主题目录](00-overview/topic-catalog.json)记录内容成熟度与前置依赖，[示例清单](scripts/examples.json)登记 JDK 21 零第三方依赖的示例，[面试题库](10-interview/README.md)用于串联验证与复盘。项目 01 已具备本地 HTTP、WAL 重放与端到端测试，其余项目仍是规则 Demo；尚无真实 MySQL/Redis/MQ 项目集成证据。
+这是学习与实战知识库：[主题目录](00-overview/topic-catalog.json)记录内容成熟度与前置依赖，[示例清单](scripts/examples.json)登记 JDK 21 零第三方依赖的示例，[面试题库](10-interview/README.md)用于串联验证与复盘。
+
+状态定义（全仓库统一）：`implemented` 代码已实现 · `tested` 测试已执行通过 · `verified` 有可复查的真实环境验证证据 · `planned` 尚未实现。
+
+当前交付边界：项目 01 具备本地 HTTP、WAL 重放、真实 MySQL 8.0 适配器（单事务/条件更新/`FOR UPDATE SKIP LOCKED`/死锁重试/跨进程 3 JVM 幂等验证）；项目 02 具备真实 Redis Lua 适配器、真实 MySQL 8.0 持久化、真实 RocketMQ Outbox 投递消费、跨进程 3 JVM 多实例并发、Redis Cluster/Sentinel 路由与故障切换、MySQL 主从复制、服务注册中心与网关；项目 03 与配置治理为本地分层切片（WAL + HTTP 端点）。详见 [项目总索引](09-projects/README.md)。
 
 `docs/` 保留早期路线和两份评审大纲，作为历史参考；其中预扣恢复、幂等独立事务、QPS 示例、重叠排期等尚有风险，见 [历史方案边界登记](09-projects/legacy-review.md)。**不要直接把历史文件当已验证实施协议**。
 
@@ -56,6 +60,12 @@ python -B scripts/test_rule_contracts.py
 ```
 
 这些命令校验元数据、ID/前置关系、索引、链接、学习状态和规则契约，编译运行登记的 Java 示例，并验证门禁会拒绝违规样本。临时产物自动清理。[CI](.github/workflows/knowledge-base.yml)执行前三项；规则契约测试可在本地补跑。
+
+**示例结果口径（PASS / SKIP / FAIL 分开统计）**：`run_examples.py` 末尾输出 `SUMMARY examples=N PASS=X SKIP=Y FAIL=Z`。
+- `PASS`：真实执行并输出 `PASS <main>:` 标记（零依赖示例 = 规则/模型验证；带本地 jar 的示例 = 真实集成通过）。
+- `SKIP`：示例自报跳过 —— 缺本地 jar 或 MySQL/Redis/RocketMQ/拓扑未启动，只做了离线模型/Schema 检查；**SKIP 不计入 PASS**。
+- `FAIL`：编译/运行失败、超时或缺少 PASS 标记。
+- 加 `--strict` 时任何 `SKIP` 也视为失败，用于「必须全部真实执行」的门禁；CI 绿色 ≠ 所有真实中间件都执行过（需看 SKIP 列表或设置 `KB_DB_PASSWORD` 等环境变量）。
 
 ## Agent 与贡献
 
