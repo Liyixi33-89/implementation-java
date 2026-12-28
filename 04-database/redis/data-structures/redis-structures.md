@@ -29,7 +29,7 @@ estimated_hours: 4
 - **Set**：去重、交集/并集。
 - **ZSet**：按 score 排序，同分按成员字典序；小集合 listpack，大集合 skiplist + dict。
 - **Bitmap**：位操作，签到/状态位。
-- **HyperLogLog**：UV 近似统计，固定 12KB，误差约 0.81%。
+- **HyperLogLog**：UV 近似统计，误差约 0.81%。**「12KB」是稠密表示（dense，寄存器 16384 个、每 6 bit）的典型空间占用**：基数很小时 Redis 用稀疏表示（sparse）可小很多，只有稀疏超过阈值（`hll-sparse-max-bytes`，默认 3000）才转稠密。所以说「固定 12KB」不准确，应是「稠密表示约 12KB」。
 - **GEO**：底层是 ZSet，按距离查询附近。
 - **过期删除**：惰性删除（访问时检查）+ 定期抽样删除；不会在到期瞬间全部删除。
 
@@ -76,7 +76,7 @@ java 04-database/redis/examples/RedisStructuresDemo.java
 1. Redis 五种基础数据类型及用途？答：String/Hash/List/Set/ZSet。
 2. ZSet 底层结构？答：小集合 listpack，大集合 skiplist + dict。
 3. 过期键如何删除？答：惰性 + 定期抽样。
-4. HyperLogLog 原理与误差？答：概率估计，约 0.81%，固定 12KB。
+4. HyperLogLog 原理与误差？答：概率估计，约 0.81%；稠密表示约 12KB（小基数用稀疏表示更省）。
 5. GEO 底层是什么？答：ZSet（geohash 作为 score）。
 
 ## 11. 验收标准

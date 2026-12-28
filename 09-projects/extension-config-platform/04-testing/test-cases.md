@@ -10,6 +10,10 @@
 | 回滚 | 回滚以“发布新版本”落地（v0 → v3、v1 → v4），历史只增不删；目标版本不存在报错 | [ConfigStoreTest.java](../code/cfg/ConfigStoreTest.java) |
 | 审计 | `CREATE`/`PUBLISH`/`ROLLBACK` 均记录；校验失败与版本冲突不记审计；`GET /configs/{key}/audits` 可查 | [ConfigStoreTest.java](../code/cfg/ConfigStoreTest.java) |
 | 客户端缓存与订阅 | 版本未变刷新不触发回调；版本变更只回调一次；未知 key 抛 `ConfigNotFoundException` 且保留旧缓存 | [ConfigClient.java](../code/cfg/ConfigClient.java) |
-| 持久化重放 | WAL 重开后当前版本、当前值、历史版本一致 | [ConfigStoreTest.java](../code/cfg/ConfigStoreTest.java) |
+| 持久化重放 | WAL 重开后当前版本、当前值、历史版本一致；**审计也恢复**（CREATE/PUBLISH/ROLLBACK） | [ConfigStoreTest.java](../code/cfg/ConfigStoreTest.java) |
+| 一致性边界（CFG-001/008/012/013） | WAL 写失败 → 内存与审计不变；含制表符/换行/中文的值重放原样；残缺尾记录启动不失败并截断 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) |
+| 封装与校验（CFG-003/009） | 严格 JSON 拒绝 `{invalid}`/尾逗号/未闭合；`get()` 快照隔离 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) |
+| HTTP 安全（CFG-004/005） | 无令牌 401；超大请求体 413；审计 operator 取认证头而非请求体 | [ConfigHttpServer.java](../code/cfg/ConfigHttpServer.java) |
+| 客户端并发（CFG-006/007） | 8 线程并发 refresh 只回调 1 次、缓存无丢更新、`lastSyncVersion` 推进 | [ConfigSafetyRegressionTest.java](../code/cfg/ConfigSafetyRegressionTest.java) |
 
 **尚未覆盖**：真实 MySQL 存储、注册中心/长连接推送订阅、客户端跨进程部署（planned）。

@@ -31,7 +31,9 @@ estimated_hours: 4
 
 ## 4. 底层原理
 
-JDK 8 抛弃分段锁，改用 `Node[] table` + CAS + `synchronized` 锁桶头；扩容时多线程可协助迁移（`TransferNode`）。`size()` 用 `CounterCell` 分段统计（近似值，并发更新时可能不精确）。`computeIfAbsent` 的映射函数中不要修改同一个 map，否则可能死锁。
+JDK 8 抛弃分段锁，改用 `Node[] table` + CAS + `synchronized` 锁桶头；扩容时多线程可协助迁移（`TransferNode`）。`size()` 用 `CounterCell` 分段统计（近似值，并发更新时可能不精确）。
+
+`computeIfAbsent` 的映射函数中**不要递归更新同一个 map**：JDK 的文档明确禁止修改映射函数所在的 map（同一递归调用会破坏内部状态），实际后果通常是 `IllegalStateException("Recursive update")`、`ConcurrentModificationException`、死循环或结果不符合预期——准确说是「递归更新行为未定义/抛异常」，不是必然死锁。
 
 ## 5. 执行流程
 
@@ -58,7 +60,7 @@ java 03-concurrency/examples/ConcurrentMapDemo.java
 ## 8. 常见问题
 
 - 用 `get` 判空再 `put` → 竞态覆盖（应用 `putIfAbsent`/`compute`）。
-- 在 `computeIfAbsent` 回调里再次修改同一 map → 可能死锁。
+- 在 `computeIfAbsent` 回调里再次修改同一 map → 违反契约：可能抛 `IllegalStateException("Recursive update")`/`ConcurrentModificationException`，或死循环/结果错误（不一定是死锁）。
 - 认为迭代结果是强一致快照（实际弱一致）。
 - 把 `ConcurrentHashMap` 的值当线程安全容器（值是普通 `ArrayList` 仍需同步）。
 - `size()` 在并发下是近似值。

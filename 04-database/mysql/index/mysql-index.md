@@ -31,7 +31,7 @@ estimated_hours: 4
 
 ## 4. 底层原理
 
-InnoDB 页默认 16KB；B+Tree 内部节点存索引键与子页指针，叶子节点存行（聚簇）或主键（二级）。查询从根页二分定位到叶子，再按主键回表读聚簇索引。联合索引按列顺序排序，所以从第一列开始匹配才能用上后续列；范围查询后的列无法用于排序/过滤。`EXPLAIN` 的 `type` 从好到坏：`system > const > eq_ref > ref > range > index > ALL`。
+InnoDB 页默认 16KB；B+Tree 内部节点存索引键与子页指针，叶子节点存行（聚簇）或主键（二级）。查询从根页二分定位到叶子，再按主键回表读聚簇索引。联合索引按列顺序排序，所以从第一列开始匹配才能用上后续列；**范围查询之后的列不能用于「索引定位」（不能再做有序范围/等值定位），但仍可能有别的用途**——索引条件下推（ICP，`Using index condition`）可以在存储引擎层先过滤，`EXPLAIN` 的 `key_len`/`Extra` 能看出来；排序是否能用索引还要看范围列是否在同一索引、`ORDER BY` 方向与 `Using filesort` 是否出现。`EXPLAIN` 的 `type` 从好到坏：`system > const > eq_ref > ref > range > index > ALL`。
 
 ## 5. 执行流程
 

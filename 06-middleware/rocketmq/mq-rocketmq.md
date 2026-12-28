@@ -29,7 +29,10 @@ estimated_hours: 4
 - **顺序消息**：按顺序键（如 `orderNo`）路由到同一队列 + 消费端顺序消费；重试队列会打乱顺序，消息还需带版本号。
 - **延迟消息**：定时投递（精度到秒），用于订单超时取消；必须配 DB 扫描兜底。
 - **积压**：消费慢或消费停；扩消费实例受队列数限制；消费端要有有限重试 + 熔断。
-- **5.x 版本差异**：新 SDK（gRPC）用 `ConsumeResult`，旧 SDK（remoting）用 `ConsumeConcurrentlyStatus`；不要混用。
+- **5.x 版本差异**：要区分**具体版本与 SDK**——
+  - 旧 SDK（4.x remoting，`rocketmq-client`）：`DefaultMQPushConsumer` + `ConsumeConcurrentlyStatus`（`CONSUME_SUCCESS`/`RECONSUME_LATER`），消费重试由 `setMaxReconsumeTimes`（默认 16）控制，重试进入 `%RETRY%<consumerGroup>`；
+  - 新 SDK（5.x gRPC / `rocketmq-client-java`，以及 `rocketmq-client` 5.x 里的 `SimpleConsumer`/`PushConsumer`）：返回 `ConsumeResult`（如 `SUCCESS`/`FAILURE`），重试策略是 `setMaxAttempts`；`rocketmq-client` 5.x 仍保留 remoting 的 `DefaultMQPushConsumer` 兼容接口；
+  - **两种 SDK 的重试配置、队列/消费者组管理、错误码都不同**，不能只写「5.x 用 ConsumeResult」；先确认你项目依赖的 artifact 与版本。
 
 ## 4. 底层原理
 

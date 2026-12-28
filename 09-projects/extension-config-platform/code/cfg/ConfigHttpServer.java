@@ -32,19 +32,28 @@ import static cfg.ConfigModels.check;
 
 /**
  * 配置中心 HTTP 管理端点（JDK HttpServer + 有界线程池）：
- * - POST /configs                 创建配置 {key, type, value, operator}
+ * - POST /configs                 创建配置 {key, type, value}
  * - GET  /configs/{key}          读取当前值+版本
- * - PUT  /configs/{key}          发布新版本 {expectedVersion, value, operator, comment} → 冲突 409
- * - POST /configs/{key}/rollback 回滚 {expectedVersion, targetVersion, operator, comment}
+ * - PUT  /configs/{key}          发布新版本 {expectedVersion, value, comment} → 冲突 409
+ * - POST /configs/{key}/rollback 回滚 {expectedVersion, targetVersion, comment}
  * - GET  /configs/{key}/audits   审计记录
+ *
+ * 安全边界（Demo 语义，不等于生产认证）：
+ * - 认证：默认 `authMode = TOKEN`（要求 `X-Admin-Token` 等于配置的令牌；未配置令牌则拒绝写操作）；
+ * - 操作者身份：审计里的 operator 取自认证层注入的 `X-Operator` 头（不是请求体），请求体 operator 仅作兼容兜底并标注 `(claimed)`；
+ * - 请求体大小上限：默认 64 KiB，超限 413；读取时按上限截断，不无限 readAllBytes。
  */
 public final class ConfigHttpServer implements AutoCloseable {
     private static final Pattern STRING_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*\"([^\"]*)\"");
     private static final Pattern INT_FIELD = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*(-?\\d+)");
+    /** 请求体上限：防止大请求体打爆内存。 */
+    public static final int MAX_BODY_BYTES = 64 * 1024;
 
     private final ConfigStore store;
     private final HttpServer server;
     private final ExecutorService workers;
+    private volatile String adminToken = "";
+    private volatile boolean authRequired = true;
 
     public ConfigHttpServer(ConfigStore store, int port, int maxThreads, int queueCapacity) throws IOException {
         this.store = store;
@@ -65,18 +74,55 @@ public final class ConfigHttpServer implements AutoCloseable {
         try { workers.awaitTermination(5, TimeUnit.SECONDS); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
     }
 
+    /** 开启令牌鉴权（写操作必须带 X-Admin-Token）；未配置令牌时写操作一律 401。 */
+    public void setAdminToken(String token) {
+        this.adminToken = token == null ? "" : token;
+        this.authRequired = true;
+    }
+
+    /** 关闭鉴权（仅供本地测试；生产必须开启）。 */
+    public void setAuthRequired(boolean required) { this.authRequired = required; }
+
+    private boolean authorized(HttpExchange exchange) {
+        if (!authRequired) return true;
+        String expected = adminToken;
+        if (expected.isEmpty()) return false; // 未配置令牌 → 拒绝写操作
+        String provided = exchange.getRequestHeaders().getFirst("X-Admin-Token");
+        return expected.equals(provided);
+    }
+
+    /** 读取请求体：超过上限返回 null（调用方回 413），不无限 readAllBytes。 */
+    private String readBody(HttpExchange exchange) throws IOException {
+        long declared = parseLong(exchange.getRequestHeaders().getFirst("Content-Length"), -1);
+        if (declared > MAX_BODY_BYTES) return null;
+        byte[] buf = exchange.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
+        if (buf.length > MAX_BODY_BYTES) return null;
+        return new String(buf, StandardCharsets.UTF_8);
+    }
+
+    /** 操作者身份：认证层注入的 X-Operator 优先；请求体 operator 只作兼容兜底并标注 claimed。 */
+    private String operator(HttpExchange exchange, Map<String, String> fields) {
+        String fromHeader = exchange.getRequestHeaders().getFirst("X-Operator");
+        if (fromHeader != null && !fromHeader.isBlank()) return fromHeader.trim();
+        String claimed = fields.get("operator");
+        return claimed == null || claimed.isBlank() ? "anonymous" : claimed + "(claimed)";
+    }
+
     private void handleConfigs(HttpExchange exchange) throws IOException {
         try {
             String path = exchange.getRequestURI().getPath();
             String method = exchange.getRequestMethod();
             if ("POST".equals(method) && "/configs".equals(path)) {
-                Map<String, String> f = parseFlatJson(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                if (!authorized(exchange)) { send(exchange, 401, "{\"code\":\"UNAUTHENTICATED\"}"); return; }
+                String body = readBody(exchange);
+                if (body == null) { send(exchange, 413, "{\"code\":\"PAYLOAD_TOO_LARGE\"}"); return; }
+                Map<String, String> f = parseFlatJson(body);
                 String key = f.get("key");
                 String typeStr = f.getOrDefault("type", "STRING");
                 if (key == null || key.isBlank()) { send(exchange, 400, "{\"code\":\"VALIDATION_ERROR\"}"); return; }
                 try {
                     ConfigEntry e = store.create(key, ConfigType.valueOf(typeStr), f.getOrDefault("value", ""),
-                            f.getOrDefault("operator", "anonymous"), System.currentTimeMillis());
+                            operator(exchange, f), System.currentTimeMillis());
                     send(exchange, 201, "{\"key\":\"" + esc(e.key) + "\",\"version\":" + e.currentVersion
                             + ",\"value\":\"" + esc(e.currentValue) + "\"}");
                 } catch (IllegalStateException conflict) {
@@ -89,12 +135,15 @@ public final class ConfigHttpServer implements AutoCloseable {
             if (!path.startsWith("/configs/")) { send(exchange, 404, "{\"code\":\"NOT_FOUND\"}"); return; }
             String rest = path.substring("/configs/".length());
             if (rest.endsWith("/rollback") && "POST".equals(method)) {
+                if (!authorized(exchange)) { send(exchange, 401, "{\"code\":\"UNAUTHENTICATED\"}"); return; }
+                String body = readBody(exchange);
+                if (body == null) { send(exchange, 413, "{\"code\":\"PAYLOAD_TOO_LARGE\"}"); return; }
                 String key = rest.substring(0, rest.length() - "/rollback".length());
-                Map<String, String> f = parseFlatJson(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                Map<String, String> f = parseFlatJson(body);
                 long expected = parseLong(f.get("expectedVersion"), -1);
                 long target = parseLong(f.get("targetVersion"), -1);
                 try {
-                    ConfigVersion v = store.rollback(key, expected, target, f.getOrDefault("operator", "anonymous"),
+                    ConfigVersion v = store.rollback(key, expected, target, operator(exchange, f),
                             f.getOrDefault("comment", ""), System.currentTimeMillis());
                     send(exchange, 200, "{\"key\":\"" + esc(key) + "\",\"version\":" + v.version()
                             + ",\"value\":\"" + esc(v.value()) + "\"}");
@@ -123,17 +172,20 @@ public final class ConfigHttpServer implements AutoCloseable {
             }
             if ("GET".equals(method) && !rest.contains("/")) {
                 try {
-                    ConfigEntry e = store.get(rest);
+                    ConfigEntry e = store.get(rest); // 快照：不暴露内部可变对象
                     send(exchange, 200, "{\"key\":\"" + esc(e.key) + "\",\"version\":" + e.currentVersion
                             + ",\"value\":\"" + esc(e.currentValue) + "\",\"type\":\"" + e.type.name() + "\"}");
                 } catch (ConfigNotFoundException notFound) { send(exchange, 404, "{\"code\":\"NOT_FOUND\"}"); }
                 return;
             }
             if ("PUT".equals(method) && !rest.contains("/")) {
-                Map<String, String> f = parseFlatJson(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                if (!authorized(exchange)) { send(exchange, 401, "{\"code\":\"UNAUTHENTICATED\"}"); return; }
+                String body = readBody(exchange);
+                if (body == null) { send(exchange, 413, "{\"code\":\"PAYLOAD_TOO_LARGE\"}"); return; }
+                Map<String, String> f = parseFlatJson(body);
                 long expected = parseLong(f.get("expectedVersion"), -1);
                 try {
-                    ConfigVersion v = store.publish(rest, expected, f.getOrDefault("operator", "anonymous"),
+                    ConfigVersion v = store.publish(rest, expected, operator(exchange, f),
                             f.getOrDefault("value", ""), f.getOrDefault("comment", ""), System.currentTimeMillis());
                     send(exchange, 200, "{\"key\":\"" + esc(rest) + "\",\"version\":" + v.version()
                             + ",\"value\":\"" + esc(v.value()) + "\"}");
@@ -179,6 +231,7 @@ public final class ConfigHttpServer implements AutoCloseable {
         try {
             ConfigStore store = new ConfigStore(dir.resolve("cfg.wal"));
             try (ConfigHttpServer http = new ConfigHttpServer(store, 0, 16, 128)) {
+                http.setAdminToken("admin-secret");
                 http.start();
                 String base = "http://127.0.0.1:" + http.port();
                 HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -251,6 +304,22 @@ public final class ConfigHttpServer implements AutoCloseable {
                 check(after.body().contains("\"version\":3"), "并发后应为 v3: " + after.body());
                 HttpResponse<String> missing = get(client, base + "/configs/nope");
                 check(missing.statusCode() == 404, "未知配置应 404");
+
+                // 6) 安全边界：无令牌 401；超大请求体 413；operator 来自认证头而非请求体
+                HttpResponse<String> noToken = send(client, base + "/configs",
+                        "POST", "{\"key\":\"x\",\"type\":\"INT\",\"value\":\"1\"}", false);
+                check(noToken.statusCode() == 401, "无令牌应 401: " + noToken.statusCode());
+                String big = "{\"key\":\"big\",\"type\":\"STRING\",\"value\":\"" + "a".repeat(MAX_BODY_BYTES + 100) + "\"}";
+                HttpResponse<String> tooLarge = send(client, base + "/configs", "POST", big, true);
+                check(tooLarge.statusCode() == 413, "超大请求体应 413: " + tooLarge.statusCode());
+
+                // operator：认证头 X-Operator=ops-alice（测试用）；请求体里的 operator 只作兜底并标注 claimed
+                HttpResponse<String> spoofOp = post(client, base + "/configs",
+                        "{\"key\":\"op-test\",\"type\":\"INT\",\"value\":\"7\",\"operator\":\"evil\"}");
+                check(spoofOp.statusCode() == 201, "创建应成功: " + spoofOp.body());
+                HttpResponse<String> opAudits = get(client, base + "/configs/op-test/audits");
+                check(opAudits.body().contains("\"operator\":\"ops-alice\"") && !opAudits.body().contains("\"operator\":\"evil\""),
+                        "审计 operator 应来自认证头而非请求体: " + opAudits.body());
             }
             System.out.println("PASS cfg.ConfigHttpServer: create/publish/rollback/audit/validation/409 conflict, 10-thread CAS");
         } finally {
@@ -261,15 +330,23 @@ public final class ConfigHttpServer implements AutoCloseable {
     }
 
     private static HttpResponse<String> post(HttpClient client, String url, String body) throws IOException, InterruptedException {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5))
-                .POST(HttpRequest.BodyPublishers.ofString(body == null ? "" : body)).build();
-        return client.send(req, HttpResponse.BodyHandlers.ofString());
+        return send(client, url, "POST", body, true);
     }
 
     private static HttpResponse<String> put(HttpClient client, String url, String body) throws IOException, InterruptedException {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5))
-                .PUT(HttpRequest.BodyPublishers.ofString(body == null ? "" : body)).build();
-        return client.send(req, HttpResponse.BodyHandlers.ofString());
+        return send(client, url, "PUT", body, true);
+    }
+
+    /** 带鉴权令牌与操作者头的写请求（auth=false 用于验证未认证被拒）。 */
+    private static HttpResponse<String> send(HttpClient client, String url, String method, String body, boolean auth)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5))
+                .method(method, HttpRequest.BodyPublishers.ofString(body == null ? "" : body));
+        if (auth) {
+            b.header("X-Admin-Token", "admin-secret");
+            b.header("X-Operator", "ops-alice");
+        }
+        return client.send(b.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static HttpResponse<String> get(HttpClient client, String url) throws IOException, InterruptedException {

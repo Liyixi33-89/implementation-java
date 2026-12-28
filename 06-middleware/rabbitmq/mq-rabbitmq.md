@@ -26,17 +26,17 @@ estimated_hours: 4
 - **Exchange 与 Binding**：生产者把消息发给 Exchange（Direct/Topic/Fanout），由绑定规则决定投递到哪些 Queue。
 - **Publisher Confirm 与 Return**：Confirm 表示 Broker 已接收消息；开启 `mandatory=true` 时，若没有任何队列匹配路由键会触发 Return 回调退回。
 - **Delivery Tag 与 Ack**：Broker 按单个 Channel 分配递增的投递编号（`deliveryTag`）；它是通道级临时编号，**不是全局业务幂等键**。
-- **Prefetch Count（QoS）**：限制单个消费者通道同时处于未确认（unacked）状态的最大消息数，避免慢消费者被一次性灌爆内存。
+- **Prefetch Count（QoS）**：限制**单个消费者通道（channel）**上同时处于未确认（`unacked`）状态的最大消息数（`basic.qos` 的 scope 默认是 per-channel；RabbitMQ 支持 `global` 标志但语义在 AMQP 0-9-1 里有坑，通常仍按 channel 生效）；避免慢消费者被一次性灌爆内存。注意：**它是「通道级」而不是「队列级」或「全局消费者级」**，同一连接上不同 channel 各自独立计数。
 
 ## 4. 底层原理
 
-RabbitMQ 基于 AMQP 0-9-1 协议实现消息在内存/磁盘队列中的推进与确认：消息一旦被消费者 `ack` 即从队列移除（不像 Kafka 保留日志供其他组反复按位点回溯；若需多系统各自独立消费同一事件，应各自绑定独立 Queue 到同一个 Exchange）。当消费者处理中通道断开或显式 `nack(requeue=true)` 时，处于 `unacked` 的消息会重新回到队列头部等待下次投递；因此消费者在重试时可能收到曾部分处理成功的消息，必须依据消息体内的业务 `eventId` 先查业务状态再决定是否 `ack`。
+RabbitMQ 基于 AMQP 0-9-1 协议实现消息在内存/磁盘队列中的推进与确认：消息一旦被消费者 `ack` 即从队列移除（不像 Kafka 保留日志供其他组反复按位点回溯；若需多系统各自独立消费同一事件，应各自绑定独立 Queue 到同一个 Exchange）。当消费者处理中通道断开或显式 `nack(requeue=true)` 时，处于 `unacked` 的消息会重新入队等待下次投递。**重入队消息不保证总回到队列头部**（RabbitMQ 3.x 起 requeue 尽量放回原位，但在有多个消费者/并发投递时位置可能变化；官方文档明确不保证 FIFO 次序），因此消费者在重试时可能收到曾部分处理成功的消息，必须依据消息体内的业务 `eventId` 先查业务状态再决定是否 `ack`。
 
 ## 5. 执行流程
 
 1. 生产发送：消息指定 `routingKey` 发往 Exchange → 若无绑定队列且 `mandatory=true`，返回 `confirmed=true, returned=true` 告警/落库；有绑定则入各目标队列。
 2. 消费流控：通道以 `prefetch=1` 取走一条进入 `inFlight`（`unacked`），未 ack 前不能继续取下一条。
-3. 断线重投：业务处理成功但 `ack` 前通道关闭 → 消息重回队列头部 → 新通道取出后先核对业务 `eventId` 是否已落地，避免重复生单后再 `ack(deliveryTag)`。
+3. 断线重投：业务处理成功但 `ack` 前通道关闭 → 消息重新入队（**位置不保证回到头部**）→ 新通道取出后先核对业务 `eventId` 是否已落地，避免重复生单后再 `ack(deliveryTag)`。
 4. 异常确认：重复对已释放或不存在的 `deliveryTag` 执行 ack 会触发通道异常。
 
 ## 6. 代码示例

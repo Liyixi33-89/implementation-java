@@ -32,7 +32,7 @@ estimated_hours: 4
 
 ## 4. 底层原理
 
-`CompletableFuture` 实现 `Future` + `CompletionStage`，内部维护结果与一组依赖回调；完成时触发依赖。默认 `*Async` 方法使用公共 ForkJoinPool（并行度 = CPU 核数 - 1），阻塞任务会占满它影响其他使用方。`orTimeout` 基于定时调度器在超时后以 `TimeoutException` 完成该 future。未处理的异常在 `get/join` 时抛出（`ExecutionException`/`CompletionException`）。
+`CompletableFuture` 实现 `Future` + `CompletionStage`，内部维护结果与一组依赖回调；完成时触发依赖。默认 `*Async` 方法使用公共 ForkJoinPool（`ForkJoinPool.commonPool()`）：其并行度默认是 `Runtime.availableProcessors() - 1`（处理器数为 1 时取 1），但可被系统属性 `-Djava.util.concurrent.ForkJoinPool.common.parallelism=N` 覆盖（`ForkJoinPool.getCommonPoolParallelism()` 是实际值）。阻塞任务会占满它影响其他使用方。`orTimeout` 基于定时调度器在超时后以 `TimeoutException` 完成该 future。未处理的异常在 `get/join` 时抛出（`ExecutionException`/`CompletionException`）。
 
 ## 5. 执行流程
 

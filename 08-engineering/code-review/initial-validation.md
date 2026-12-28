@@ -357,6 +357,42 @@
 - ⚠️ **门禁逐文件编译**：`run_examples.py` 每个示例单独 `javac` 一个文件，只用此前已编译的类 → 端口接口必须排在实现之前，且接口 `main` 不能引用实现（否则循环依赖）；`MysqlTaskScheduler` 需在清单声明 MySQL jar 才能在门禁里真实执行。
 - 门禁：`validate_kb.py` 167 示例；`run_examples.py` `SUMMARY examples=167 PASS=154 SKIP=13 FAIL=0`。
 
+## 配置治理项目审查修复（2026-12-28，CFG-001～013）
+
+- **CFG-001 WAL 失败污染内存**：`ConfigStore` 改为「先写 WAL 成功、再改内存/审计」；WAL 不可写时 create/publish/rollback 抛错且内存版本/值/审计不变（`ConfigSafetyRegressionTest.walFailureKeepsMemoryUnchanged`）。
+- **CFG-002 重放丢审计**：`replayLine` 重建 `AuditEntry`（CREATE/PUBLISH/ROLLBACK 带 from/to/operator/comment/atMs）。
+- **CFG-003 JSON 假校验**：`ConfigModels` 加递归下降 JSON 语法校验（拒绝 `{invalid}`、`{"a":}`、尾逗号、未闭合字符串、`01` 前导零）。
+- **CFG-004 HTTP 无认证/操作者可伪造**：写操作要求 `X-Admin-Token`（未配置令牌则 401）；审计 operator 取 `X-Operator` 头，请求体 operator 仅兜底并标注 `(claimed)`。
+- **CFG-005 请求体无上限**：`MAX_BODY_BYTES=64KiB`，`readNBytes(MAX+1)` 超限 413。
+- **CFG-006 客户端非线程安全**：`ConcurrentHashMap` / `CopyOnWriteArrayList` + refresh 串行化；8 线程并发只回调 1 次、缓存不丢。
+- **CFG-007 `lastSyncVersion` 不更新**：拉取到更高版本时单调推进。
+- **CFG-008 特殊字符破坏**：WAL 字段 base64 编码，制表符/换行/中文重放原样。
+- **CFG-009 暴露可变内部对象**：`get()` 返回 `snapshot()` 防御性拷贝。
+- **CFG-011 实施阶段文档模板化**：重写 phase-01～05 为真实配置中心实施过程。
+- **CFG-012/013 部分写入与残缺尾记录**：循环写完整 `ByteBuffer`（写 0 抛错）；启动时截断最后半行并继续。
+- 新增 `ConfigSafetyRegressionTest`（登记示例 167→168），`ConfigHttpServer` 补 401/413/operator 断言。
+
+## 知识文档准确性修正（JVM-001～003、CON-001～003、DB-001～002、REDIS-001～004、SPRING-001～002、MQ-001～002、DIST-001～002）
+
+- JVM 内存：区分方法区（规范）与元空间（HotSpot 实现）；静态字段与堆里的 `Class` 镜像关联，不是「都在元空间」。
+- GC：Minor/Major/Full 是术语非规范，范围随收集器不同；`MaxGCPauseMillis` 是软目标，过小导致单次回收不充分/更多 GC，不是简单「回收不充分」。
+- JMM：`final` 安全初始化要求 `this` 在构造期不逸出。
+- CHM：`computeIfAbsent` 回调递归更新同一 map → 未定义行为，常见 `IllegalStateException("Recursive update")`/CME，不一定是死锁。
+- CompletableFuture：commonPool 并行度默认 `availableProcessors()-1`（处理器为 1 时取 1），可被 `java.util.concurrent.ForkJoinPool.common.parallelism` 覆盖。
+- MySQL 索引：范围查询后的列不能用于索引定位，但可能有 ICP/排序等用途，需看 `EXPLAIN`。
+- MySQL 锁：RR 加锁范围取决于索引/条件/是否命中/执行计划（唯一等值命中→记录锁，未命中→间隙锁，范围→临键锁，无索引→大量行锁）。
+- Redis 持久化：`appendonly yes` 时只用 AOF 恢复（混合持久化先读 AOF 里的 RDB 前缀再重放增量）；`appendfsync always` 成功 fsync 也不能保证绝对不丢。
+- Redis HLL：12KB 是稠密表示空间，小基数用稀疏表示。
+- Redis Sentinel：`quorum`（判客观下线）与故障转移领导者选举（需多数派授权）是两个门槛。
+- Spring AOP：JDK 代理只拦接口 public 方法；CGLIB/Spring 6 类代理可拦 protected/包级方法，private/static/final 不生效。
+- Spring 事务：`NESTED` 依赖数据库 savepoint 支持。
+- RabbitMQ：prefetch 是 per-channel（非队列/全局）；重入队不保证回到队列头部。
+- RocketMQ：新旧 SDK（remoting 4.x vs gRPC 5.x）的重试配置与消费结果类型要按具体 artifact/版本区分。
+- 幂等：独立 claim 事务与「幂等记录+业务同事务」是两种可选设计，不是「必要条件」；同事务需业务可重入 + 唯一键兜底。
+- Kafka Rebalance：不是整个消费组 STW，只有被撤销/新分配的分区暂停；eager 与 cooperative sticky 行为不同。
+
+**审查清单缺口（如实）**：本轮清单合计 49 项，但正文只描述了 46 项——`CFG-010`、`CON-004`、`DBK-003` 三个编号无对应问题描述，无法据此修复，已在回复中标注待确认。
+
 ## 不证明什么
 
 上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送、网关订阅缓存与断线重连、按 IP 维度限流、按接口维度限流（路径归一化）、按活动 id 维度限流、订阅缓存与注册中心严格一致性校验、身份/IP 可信来源约束与本地窗口内存治理。**仍未验证**：限流桶按任意业务 key 配置化、真实认证授权层。个人进度全 not-started/L0，仍需独立练习与原理验收。

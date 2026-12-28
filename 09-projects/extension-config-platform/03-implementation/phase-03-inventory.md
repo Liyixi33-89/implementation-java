@@ -1,5 +1,20 @@
-# 资源与数据切片
+# 配置客户端：本地缓存、版本增量与订阅
 
-将内存资源模型接到真实数据库，记录每次资源变动业务号及状态。
+已交付：`cfg.ConfigClient`（缓存 + 订阅 + 拉取失败保留旧缓存）。
 
-Gate：本地事务同时提交资源/状态/流水；失败无半成品，单号重放结果可核对。
+## 交付内容
+
+- **本地缓存**：`CachedValue(value, version)`；`refresh(key)` 拉最新版本，仅版本变化时更新缓存并触发订阅回调。
+- **订阅**：`subscribe(key, listener)`；同版本重复刷新不重复回调。
+- **stale fallback**：拉取失败（如未知 key 抛 `ConfigNotFoundException`）时保留旧缓存可读，不让业务无配置可用。
+- **并发保护**（审查修复 CFG-006）：缓存/订阅/追踪列表改用 `ConcurrentHashMap` / `CopyOnWriteArrayList`，`refresh` 串行化——8 线程并发刷新只回调 1 次、不丢更新。
+- **同步进度**：`lastSyncVersion` 单调推进到已拉取的最高版本（CFG-007）。
+
+## Gate（已通过）
+
+- 首次拉取、版本未变不回调、变更只回调一次、回滚产生新版本、失败后旧缓存保留。
+- 证据：`ConfigClient` 自检、`ConfigSafetyRegressionTest` 并发用例。
+
+## 下一步
+
+`phase-04-api.md`：HTTP 管理端点与安全边界；真实 MySQL/推送订阅仍 planned。

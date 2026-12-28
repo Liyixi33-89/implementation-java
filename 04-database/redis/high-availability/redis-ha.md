@@ -24,7 +24,7 @@ estimated_hours: 4
 ## 3. 核心概念
 
 - **主从复制**：主写从读，异步复制（`repl_backlog` 环形缓冲）；主宕机可能丢失未同步的写。
-- **哨兵（Sentinel）**：监控、通知、自动故障转移；主观下线（单哨兵超时）→ 客观下线（多数哨兵同意，quorum）→ 选主（offset 最新优先）→ 通知客户端。
+- **哨兵（Sentinel）**：监控、通知、自动故障转移；主观下线（单哨兵超时）→ 客观下线（达到 `quorum` 个哨兵同意）→ **故障转移领导者选举**（需要**多数派**授权，与 quorum 是**两个不同门槛**）→ 选主（offset 最新优先）→ 通知客户端。
 - **脑裂**：网络分区时旧主仍被写入，恢复后应降级为从；需 `min-replicas-to-write` 等配置降低风险。
 - **Cluster**：数据分片，16384 slot，`CRC16(key) % 16384`；节点间转发 MOVED/ASK。
 - **hash tag**：`{tag}` 让相关 key 落同一 slot。
@@ -32,7 +32,14 @@ estimated_hours: 4
 
 ## 4. 底层原理
 
-主从同步分全量（RDB 传输）与增量（基于 offset 的 backlog）。哨兵是独立进程，通过 `INFO`、心跳互相监控；达到 quorum 判定客观下线，然后选 offset 最大的从库提升为主并让其他从库复制新主。Cluster 每个节点负责部分 slot；客户端按 slot 路由，若请求到错节点返回 MOVED（永久）或 ASK（迁移中）。跨 slot 的多 key 操作（`MGET`/事务/Lua）会失败。
+主从同步分全量（RDB 传输）与增量（基于 offset 的 backlog）。哨兵是独立进程，通过 `INFO`、心跳互相监控。
+
+**两个门槛要分清（REDIS-004）**：
+- `quorum`：判定**客观下线**（ODOWN）需要的哨兵同意数（`sentinel.conf` 里 `sentinel monitor <name> <ip> <port> <quorum>` 的最后一个参数）。
+- **故障转移领导者选举**：由哨兵投票选出执行故障转移的 leader，需要**多数派授权**（`max(quorum, 多数派)` 的票数），还要满足 `majority` 的条件。
+- 二者不是同一个数：例如 5 个哨兵 quorum=2，2 个同意就能判 ODOWN，但选 leader 仍需要 3 票（多数派）；网络分区时只有 2 个哨兵存活就无法选出 leader。
+
+选出 leader 后按 offset 最大的从库提升为主并让其他从库复制新主。Cluster 每个节点负责部分 slot；客户端按 slot 路由，若请求到错节点返回 MOVED（永久）或 ASK（迁移中）。跨 slot 的多 key 操作（`MGET`/事务/Lua）会失败。
 
 ## 5. 执行流程
 

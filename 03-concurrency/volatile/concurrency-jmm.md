@@ -27,7 +27,7 @@ estimated_hours: 4
 - **有序性**：编译器/CPU 可能重排序，JMM 用 happens-before 约束。
 - **原子性**：volatile 读写的单次操作原子，但 `i++` 这种"读-改-写"复合操作不原子。
 - **happens-before 规则**：程序顺序、监视器锁、volatile 写读、线程 start/join、传递性。
-- **final 字段**：构造完成后对其他线程可见。
+- **final 字段**：只有「构造完成且对象引用在构造结束前没有从 `this` 逸出」时，才能保证其他线程看到的 final 字段是正确初始化的（JLS 17.5 的 final 字段语义）。若构造器把 `this` 泄漏给别的线程（发布到静态字段、注册监听器、启动线程），别的线程可能看到 final 字段的默认值。
 
 ## 4. 底层原理
 
@@ -73,7 +73,7 @@ volatile 读几乎无额外成本，写有屏障开销；高频 `volatile` 写�
 2. volatile 的作用？答：可见性 + 禁止重排序，不保证复合原子。
 3. 什么是 happens-before？列出几条规则。答：程序顺序、锁、volatile、start/join、传递性。
 4. DCL 为什么需要 volatile？答：防止看到未初始化完成的对象。
-5. final 的安全发布？答：构造完成后 final 字段可见。
+5. final 的安全发布？答：构造完成且 `this` 未在构造期逸出时，final 字段对其他线程可见；若 `this` 逸出，可能看到默认值。
 
 ## 11. 验收标准
 

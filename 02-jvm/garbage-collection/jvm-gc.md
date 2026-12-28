@@ -26,7 +26,7 @@ estimated_hours: 4
 - **GC Roots**：线程栈局部变量、静态字段、JNI 引用、已加载类的常量引用等。
 - **可达性分析**：从 Roots 出发标记；不可达即垃圾（引用计数无法处理循环引用）。
 - **分代**：新生代（Eden + Survivor）、老年代；对象年龄达到阈值晋升。
-- **GC 类型**：Minor GC（新生代）、Major GC（老年代）、Full GC（整堆，停顿长）。
+- **GC 类型**：这些是**术语而非规范**，不同收集器含义不同——通常 Minor GC 指年轻代收集，Major GC 常被用来指老年代收集（有时也被混用为 Full），Full GC 指整堆 + 元空间等的全局收集。实际含义要看收集器（如 CMS 的 concurrent mode failure、G1 的 mixed GC）与其日志/GC cause，不要死记固定范围。
 - **G1**：把堆划分为 Region，按停顿目标选择回收收益最高的 Region。
 - **内存泄漏 vs 溢出**：泄漏是对象被不该有的引用持有；溢出是回收不掉导致空间耗尽。
 
@@ -66,7 +66,7 @@ java 02-jvm/examples/GcDemo.java
 
 ## 9. 性能与风险
 
-GC 停顿影响 P99；G1 通过 `-XX:MaxGCPauseMillis` 设目标，但太小会导致回收不充分。内存泄漏常见于静态集合只增不减、ThreadLocal 未 remove、监听器未注销、连接未关闭。排查工具：`jstat -gcutil`、`jmap -histo`、heap dump + MAT。
+GC 停顿影响 P99；G1 通过 `-XX:MaxGCPauseMillis` 设停顿目标——这是**软目标**，设得过小会让 G1 只选少量 Region（单次回收不充分、产生更多 Mixed/Full GC 或回收速度跟不上分配速度），结果反而是总停顿增加、吞吐下降，而不是简单的「回收不充分」。内存泄漏常见于静态集合只增不减、ThreadLocal 未 remove、监听器未注销、连接未关闭。排查工具：`jstat -gcutil`、`jmap -histo`、heap dump + MAT。
 
 ## 10. 面试问题
 

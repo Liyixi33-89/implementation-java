@@ -23,7 +23,7 @@ estimated_hours: 4
 
 ## 3. 核心概念
 
-- **传播行为**：`REQUIRED`（默认，加入或新建）、`REQUIRES_NEW`（总是新建）、`NESTED`（保存点嵌套）、`SUPPORTS`、`NOT_SUPPORTED`、`MANDATORY`、`NEVER`。
+- **传播行为**：`REQUIRED`（默认，加入或新建）、`REQUIRES_NEW`（总是新建）、`NESTED`（**保存点嵌套，依赖底层数据库对 savepoint 的支持**，例如 MySQL InnoDB 支持；不支持 savepoint 的数据源/事务管理器上会失败）、`SUPPORTS`、`NOT_SUPPORTED`、`MANDATORY`、`NEVER`。
 - **回滚规则**：默认只在遇到 `RuntimeException`/`Error` 时回滚；受检异常需 `rollbackFor`。
 - **代理边界**：同类调用不走代理 → 事务失效。
 - **只读**：`@Transactional(readOnly=true)` 是提示，不是强制。
