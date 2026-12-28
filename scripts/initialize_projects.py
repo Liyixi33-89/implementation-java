@@ -30,7 +30,7 @@ def main() -> None:
         docs = {
             '01-requirements/product-requirements.md': f'# {name}：需求\n\n状态：planned（完整系统尚未实现）。\n\n目标能力：{phase}。\n\nP0：{scope}\n\n非目标：真实支付、多机房、高吞吐承诺；首先交付可测试规则与失败路径。\n\n验收入口：演示用例、权限拒绝、边界测试、故障恢复、真实报告。',
             '01-requirements/business-rules.md': '# 业务规则\n\n实施前冻结：角色与数据权限、状态迁移、幂等键/请求指纹、限购和取消规则、时间语义、异常恢复责任。\n\n不变量：资源不为负、重复动作不重复生效、过期执行者不能提交、未知超时先查询事实。\n\n规则变更需更新测试和技术决策，不允许只改状态字符串。',
-            '02-architecture/architecture.md': f'# 架构\n\n{architecture}\n\n当前代码仅验证单进程规则，不提供 HTTP、持久化或跨进程安全。\n\n实施设计需画正常、重复、超时、宕机、补偿五条时序，标数据所有者与事务边界。',
+            '02-architecture/architecture.md': f'# 架构\n\n{architecture}\n\n当前代码为单进程规则切片（含 WAL + HTTP 端点）；真实 MySQL/MQ 与跨进程部署尚未实现。\n\n实施设计需画正常、重复、超时、宕机、补偿五条时序，标数据所有者与事务边界。',
             '02-architecture/database-design.md': '# 数据库设计任务\n\n状态：planned；最小代码目前内存存储，不冒充 DB 事务。\n\n交付要求：实体与字段、主外键/唯一约束、查询对应索引、状态/幂等记录、事件 Outbox、任务租约、审计/对账记录。\n\n用真实数据库验证唯一约束竞争、事务回滚、锁等待，不以 H2 替代 MySQL 并发语义。',
             '02-architecture/api-design.md': '# API 与事件契约任务\n\n状态：planned；示例当前没有 HTTP 端点。\n\n定义请求校验、认证权限、requestId/请求指纹、状态查询、错误码；接受异步请求后应可查询最终结果。\n\n事件含 eventId、业务号、版本、时间与 TraceId；版本缺口重试/回查，不让旧事件覆盖新状态。',
             '03-implementation/phase-01-basic.md': f'# 基础切片\n\n运行 `java 09-projects/{slug}/code/{demo}.java`；或统一 examples 检查。\n\n当前交付：内存规则与显式断言；下一步独立拆出 domain 与测试，补输入校验。\n\nGate：合法、非法、重复、过期动作都有行为断言，线程/资源可退出。',

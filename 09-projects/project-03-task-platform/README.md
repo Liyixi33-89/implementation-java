@@ -1,6 +1,14 @@
 # 分布式任务调度平台
 
-目标：阶段四选做，主订单项目验收后实施。当前进度：**JDK 21 零第三方依赖分层切片已落地**（租约/fencing、重试退避、取消、HTTP 管理端点、WAL 重放）；真实 MySQL/MQ 与分布式部署仍 planned。
+目标：阶段四选做，主订单项目验收后实施。
+
+状态定义（全仓库统一）：`implemented` 代码已实现 · `tested` 测试已执行通过 · `verified` 有可复查的真实环境验证证据 · `planned` 尚未实现。
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| 领域模型 / 调度器（租约/fencing、重试退避、取消、恢复） | implemented + tested | `TaskModels`、`TaskScheduler`、`TaskSchedulerTest` |
+| 执行者 / HTTP 管理端点 / WAL 重放 | implemented + tested | `TaskWorker`、`TaskHttpServer`、`TaskScheduler` |
+| 真实 MySQL 行锁抢占、MQ 触发执行、多实例分布式部署 | planned | — |
 
 业务范围：任务注册、有限执行、重试、运行日志、超时、租约/fencing 与恢复。
 
