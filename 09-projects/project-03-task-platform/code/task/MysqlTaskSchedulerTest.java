@@ -74,15 +74,25 @@ public final class MysqlTaskSchedulerTest {
     }
 
     private static void offline(String reason) {
-        String ddl;
+        // Schema 唯一真源是 migrations/V*.sql（task_schema.sql 已降级为纯模型文档）
+        String ddl = "";
         try {
-            ddl = java.nio.file.Files.readString(java.nio.file.Path.of(
-                    "09-projects/project-03-task-platform/code/task/task_schema.sql"));
+            java.nio.file.Path dir = java.nio.file.Path.of(
+                    "09-projects/project-03-task-platform/code/task/migrations");
+            StringBuilder all = new StringBuilder();
+            try (var stream = java.nio.file.Files.list(dir)) {
+                for (java.nio.file.Path f : stream
+                        .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".sql"))
+                        .sorted(java.util.Comparator.comparing(p -> p.getFileName().toString())).toList()) {
+                    all.append(java.nio.file.Files.readString(f)).append('\n');
+                }
+            }
+            ddl = all.toString();
         } catch (Exception e) {
             ddl = "";
         }
         if (!ddl.contains("CREATE TABLE IF NOT EXISTS task_spec") || !ddl.contains("idx_task_claimable")) {
-            throw new AssertionError("离线 schema 校验失败（需幂等建表语句与抢占索引）");
+            throw new AssertionError("离线校验失败（迁移脚本需含幂等建表语句与抢占索引）");
         }
         String executed = java.util.Arrays.stream(ddl.split("\\R"))
                 .map(line -> line.replaceFirst("--.*$", "")).reduce("", (a, b) -> a + b + "\n").toUpperCase();
@@ -104,8 +114,48 @@ public final class MysqlTaskSchedulerTest {
         return q > 0 ? url.substring(slash + 1, q) : url.substring(slash + 1);
     }
 
+    /** 多实例并发初始化：10 个实例同时启动，GET_LOCK 串行化迁移，全部成功且版本记录不重复。 */
+    private static void concurrentInit() throws Exception {
+        final int n = 10;
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(n);
+        List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+        List<MysqlTaskScheduler> opened = Collections.synchronizedList(new ArrayList<>());
+        try {
+            for (int i = 0; i < n; i++) {
+                pool.submit(() -> {
+                    try {
+                        start.await(5, TimeUnit.SECONDS);
+                        opened.add(new MysqlTaskScheduler(url(), user(), password()));
+                    } catch (Throwable t) {
+                        errors.add(t);
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            start.countDown();
+            check(done.await(120, TimeUnit.SECONDS), "并发初始化超时");
+        } finally {
+            pool.shutdownNow();
+            pool.awaitTermination(5, TimeUnit.SECONDS);
+            for (MysqlTaskScheduler s : opened) {
+                try { s.close(); } catch (Exception ignored) { }
+            }
+        }
+        check(errors.isEmpty(), "多实例并发初始化不应有异常（迁移需 GET_LOCK 串行化）: " + errors);
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             var ps = c.prepareStatement("SELECT COUNT(*) FROM task_schema_migration");
+             var rs = ps.executeQuery()) {
+            rs.next();
+            check(rs.getInt(1) >= 2, "迁移版本记录应 >= 2（每个版本只执行一次）: " + rs.getInt(1));
+        }
+    }
+
     private static void runReal() throws Exception {
         String p = prefix();
+        concurrentInit();
         try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
             // 不做跨进程全表清理：每个测试进程只用本次 uuid 前缀创建/清理自己的数据，
             // 多个测试进程共享 task_kb_test 时互不干扰（claim 竞争由唯一前缀任务隔离）。
@@ -140,13 +190,15 @@ public final class MysqlTaskSchedulerTest {
         try (MysqlTaskScheduler reopened = new MysqlTaskScheduler(url(), user(), password())) {
             check(reopened.get(id).status() == TaskStatus.PENDING, "重新构造调度器不得删除已有任务");
         }
-        // Schema 初始化不得含破坏性语句；测试库名必须符合 *_test 约定
+        // task_schema.sql 已降级为纯文档：不得再出现建表语句（初始化唯一真源是 migrations/V*.sql）
         String schema = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "09-projects/project-03-task-platform/code/task/task_schema.sql"));
-        String executableSchema = java.util.Arrays.stream(schema.split("\\R"))
-                .map(line -> line.replaceFirst("--.*$", "")).reduce("", (a, b) -> a + b + "\n").toUpperCase();
-        check(!executableSchema.contains("DROP TABLE") && !executableSchema.contains("TRUNCATE")
-                && !executableSchema.contains("DELETE FROM"), "task_schema.sql 不得包含破坏性语句");
+        String schemaNoComments = java.util.Arrays.stream(schema.split("\\R"))
+                .map(line -> line.replaceFirst("--.*$", ""))
+                .reduce("", (a, b) -> a + "\n" + b);
+        check(!schemaNoComments.toUpperCase().contains("CREATE TABLE"),
+                "task_schema.sql 不得再包含建表语句（Schema 初始化应只走 migrations）");
+        check(!schemaNoComments.toUpperCase().contains("DROP TABLE"), "task_schema.sql 不得包含破坏性语句");
         check(dbNameOf(url()).endsWith("_test"), "测试库名应以 _test 结尾: " + dbNameOf(url()));
         s.deleteTask(id);
     }

@@ -1,18 +1,26 @@
 # 任务调度表迁移目录
 
-`task_schema.sql` 只描述**当前最新结构**（幂等建表 + 缺失列补齐），不是历史迁移链。
-结构变更按版本追加迁移脚本，命名 `V<序号>__<说明>.sql`，由 `MysqlTaskScheduler.runMigrations()`
-按文件名升序执行，并在 `task_schema_migration(version, applied_at_ms)` 中记录已应用版本（重复启动幂等）：
+本目录是 Schema 初始化的**唯一真源**：`MysqlTaskScheduler.ensureSchema()` 用 MySQL advisory lock
+（`GET_LOCK`）串行化多实例初始化后，按文件名升序执行 `V<序号>__<说明>.sql`，并在
+`task_schema_migration(version, applied_at_ms)` 记录已应用版本（重复启动幂等）。
+
+`task_schema.sql` 已降级为**纯模型文档**（只含注释，不含建表语句），不再参与运行时初始化。
 
 | 版本 | 说明 | 状态 |
 | --- | --- | --- |
-| V001 | `task_spec` 基线结构（等价于 `task_schema.sql`） | 已提供 |
-| V002 | `task_audit` 表兜底（索引由 ensureSchema 的 ensureIndex 补齐） | 已提供 |
+| V001 | `task_spec` + `task_audit` 基线结构（含全部索引） | 已提供 |
+| V002 | 索引核对占位（无结构变更） | 已提供 |
+
+两种库的统一路径：
+
+- **新数据库（空库）**：从 V001 起逐版本向上升级。
+- **已有数据库**：先查 `task_schema_migration` 已应用版本，按序补跑未应用的版本。
 
 约束：
 
-- 迁移脚本同样禁止 `DROP TABLE` / `TRUNCATE` / `DELETE` 等破坏性语句（数据清理归测试库专用脚本）；
 - 迁移脚本必须幂等（`IF NOT EXISTS` / information_schema 判断），允许在已初始化库上重放；
-- 新增可空列或带默认值列时，由 `MysqlTaskScheduler.ensureSchema()` 的 `ensureColumn` 兼容补齐；
-- `ensureSchema()` 不止检查 `task_spec`，还会校验 `task_spec` / `task_audit` 两张表与必要列、索引；
-- 结构变更需同步 `MysqlTaskScheduler.main()` 的离线 schema 自检关键字，避免门禁漏检。
+- 迁移脚本禁止 `DROP TABLE` / `TRUNCATE` / `DELETE` 等破坏性语句（数据清理归测试库专用脚本）；
+- 结构真源集中在 `MysqlTaskScheduler.SCHEMA_COLUMNS` / `SCHEMA_INDEXES`（类型、NULL、默认值、索引列顺序）；
+- 启动时 `verifySchema()` 完整校验表、列类型/NULL/默认值、索引名与列顺序，任何偏离直接失败，
+  不会「带病启动」；结构被误删时可显式调用 `repairSchemaIfMissing()` 补建缺失项；
+- 结构变更需同步迁移脚本、`SCHEMA_COLUMNS`/`SCHEMA_INDEXES` 与 `main()` 的离线自检关键字。

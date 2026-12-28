@@ -1,10 +1,3 @@
--- 补充审计表与索引占位迁移：
--- task_audit 与 idx_task_claimable / idx_task_lease / idx_task_owner / idx_task_audit_task
--- 由 task_schema.sql 与 ensureSchema() 的 ensureIndex 补齐；本脚本只做幂等建表兜底，避免重复建索引报错。
-
-CREATE TABLE IF NOT EXISTS task_audit (
-    audit_id BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    task_id  VARCHAR(64)  NOT NULL,
-    message  VARCHAR(512) NOT NULL,
-    at_ms    BIGINT       NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- V002 迁移占位：抢占/租约/归属索引在 V001 已随表创建。
+-- 保留此版本号用于标记「索引已核对完毕」；后续真正的结构变更（新增字段/索引）从 V003 起追加。
+-- 本文件必须幂等且不得包含 DROP / TRUNCATE / DELETE；如无结构变更可只保留注释（MySQL 执行空脚本无副作用）。

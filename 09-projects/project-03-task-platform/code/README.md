@@ -14,9 +14,9 @@
 | HTTP 端点 | [TaskHttpServer.java](task/TaskHttpServer.java) | 依赖 `TaskSchedulerApi` 端口；JDK `HttpServer` + 有界线程池：`POST /tasks`、`GET /tasks/{id}`、`POST /tasks/{id}/cancel`、`GET /tasks`；内建端到端用例 |
 | 专项验收 | [TaskSchedulerTest.java](task/TaskSchedulerTest.java) | lease/fencing、重试退避与 DEAD、取消语义、超时抢占、20 线程抢占互斥、过期租约恢复、WAL 重放 |
 | 端口 | [TaskSchedulerApi.java](task/TaskSchedulerApi.java) | 调度器端口（WAL 与 MySQL 实现共享同一语义） |
-| 真实 MySQL 调度器 | [MysqlTaskScheduler.java](task/MysqlTaskScheduler.java) + [task_schema.sql](task/task_schema.sql) | InnoDB：`FOR UPDATE SKIP LOCKED` 抢占、fencing 条件更新、统一事务边界（commit 只在 tx 模板；1213/1205 重试，commit 失败不重放）、register 唯一键冲突重读幂等、recoverExpired(now, batchSize) 批量上限 100、token/时间 `addExact` 防溢出；默认库 `task_kb`；构造器不清库，清理仅 `resetDataIfTestDb()`（仅 `*_test` 库） |
-| 测试清理脚本 | [task_test_cleanup.sql](task/task_test_cleanup.sql) | 仅测试专用库显式执行；初始化脚本不再含 `DROP TABLE`；迁移目录见 [migrations/README.md](task/migrations/README.md) |
-| MySQL 验收 | [MysqlTaskSchedulerTest.java](task/MysqlTaskSchedulerTest.java) | 独立测试库 `task_kb_test`：构造器不清数据、20 连接并发注册（同/异 spec/不同 ID）、20 连接并发 claim + DB 侧 owner/token 校验、旧 token 被拒、重试+DEAD、取消、并发+批量恢复、claim/recover 交叉竞争、重启持久化、**TaskWorker 与 HTTP 端点共用同一 MySQL 数据源** |
+| 真实 MySQL 调度器 | [MysqlTaskScheduler.java](task/MysqlTaskScheduler.java) + [migrations/](task/migrations/README.md) | InnoDB：`FOR UPDATE SKIP LOCKED` 抢占、fencing 条件更新、统一事务边界（commit 只在 tx 模板；1213/1205 重试，commit 失败不重放）、register 唯一键冲突重读幂等、recoverExpired(now, batchSize) 批量上限 100、token/时间 `addExact` 防溢出；Schema 初始化只走 `migrations/V*.sql`（`GET_LOCK` 串行化多实例迁移 + 表/列/索引完整校验）；默认库 `task_kb`；构造器不清库，清理仅 `resetDataIfTestDb()`（仅 `*_test` 库） |
+| 测试清理脚本 | [task_test_cleanup.sql](task/task_test_cleanup.sql) | 仅测试专用库显式执行；`task_schema.sql` 已降级为纯模型文档（不含建表语句）；初始化唯一真源见 [migrations/README.md](task/migrations/README.md) |
+| MySQL 验收 | [MysqlTaskSchedulerTest.java](task/MysqlTaskSchedulerTest.java) | 独立测试库 `task_kb_test`：10 实例并发初始化、构造器不清数据、20 连接并发注册（同/异 spec/不同 ID）、20 连接并发 claim + DB 侧 owner/token 校验、旧 token 被拒、重试+DEAD、取消、并发+批量恢复、claim/recover 交叉竞争、重启持久化、**TaskWorker 与 HTTP 端点共用同一 MySQL 数据源** |
 
 ## 当前边界
 
@@ -27,7 +27,8 @@ WAL 替身 `TaskScheduler` 为单进程内部锁串行（零依赖默认实现�
 ## MySQL 清理与调度策略（显式约定）
 
 - **清理入口**：构造器只建库/建表/补列，绝不删数据；`resetDataIfTestDb()` 要求当前库名匹配 `*_test`（例如 `task_kb_test`），生产库 `task_kb` 调用会直接抛 `IllegalStateException`。**测试进程不做跨进程全表清理**：每个进程只按自身 uuid 前缀创建/清理任务，多进程共享 `task_kb_test` 时互不干扰。测试脚本 [task_test_cleanup.sql](task/task_test_cleanup.sql) 仅由该显式入口读取，不要手工对共享库执行。
-- **初始化脚本**：`task_schema.sql` 只允许 `CREATE TABLE IF NOT EXISTS`；出现 `DROP TABLE` / `TRUNCATE` / `DELETE FROM` 会被 `ensureSchema()` 拒绝执行。后续结构升级见 [migrations/README.md](task/migrations/README.md)。
+- **Schema 初始化**：唯一真源是 `migrations/V*.sql`（新库从 V001 逐版本升级，旧库按 `task_schema_migration` 补跑未应用版本）；`task_schema.sql` 仅作模型文档，不参与运行时建表。多实例同时启动由 MySQL `GET_LOCK` 串行化迁移，避免重复执行/主键冲突。
+- **结构校验**：`verifySchema()` 按 `SCHEMA_COLUMNS`/`SCHEMA_INDEXES` 逐项比对表、列类型/NULL/默认值、索引名与列顺序，偏离直接启动失败；结构被误删时可显式调用 `repairSchemaIfMissing()` 补建缺失项。
 - **claim 优先级**：`PENDING` → 到退避时间的 `FAILED` → 过期 `RUNNING`。持续有 `PENDING` 时后两类可能被延后（饥饿风险）；业务若需要公平调度须另行轮询或统一按 `next_run_at_ms` 排序。
 - **事务边界**：业务 SQL 只在 `tx()` 模板内执行，commit 由模板统一完成；1213/1205 回滚后重放整个事务（最多 3 次），其他失败回滚抛出；commit 失败不重放并标记连接异常（后续调用拒绝执行，需新建实例）。
 - **溢出与边界**：`TaskSpec` 限制 `timeoutMs`/`retryBackoffMs` 不超过 `1L<<45`；`claim`/`fail`/`cancel` 的 token 与截止时间用 `Math.incrementExact`/`Math.addExact`，溢出直接拒绝写入。
