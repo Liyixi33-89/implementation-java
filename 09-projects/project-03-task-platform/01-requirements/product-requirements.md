@@ -1,6 +1,6 @@
 # 分布式任务调度平台：需求
 
-状态：本地可运行切片已交付（`task` 包：租约/fencing、重试退避与 DEAD、取消、超时抢占、HTTP 管理端点、WAL 重放）；真实 MySQL/MQ 与分布式部署仍为 planned。
+状态：本地可运行切片已交付（`task` 包：租约/fencing、重试退避与 DEAD、取消、超时抢占、HTTP 管理端点、WAL 重放）；**真实 MySQL 8.0 行锁抢占已实现并本地验证**（`MysqlTaskScheduler`：`FOR UPDATE SKIP LOCKED` + fencing 条件更新）；MQ 与多实例分布式部署仍为 planned。
 
 目标能力：阶段四选做，主订单项目验收后实施。
 

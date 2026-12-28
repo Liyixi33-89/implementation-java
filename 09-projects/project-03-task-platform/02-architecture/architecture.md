@@ -11,6 +11,7 @@
 | 执行者 | `pollOnce`/`drain`：抢占 → 调 handler → 提交结果（异常转可重试） | `code/task/TaskWorker.java` |
 | 接入层 | JDK `HttpServer` + 有界线程池：`POST /tasks`、`GET /tasks/{id}`、`POST /tasks/{id}/cancel`、`GET /tasks` | `code/task/TaskHttpServer.java` |
 | 验收 | lease/fencing、重试退避与 DEAD、取消、超时抢占、20 线程抢占互斥、过期租约恢复、WAL 重放 | `code/task/TaskSchedulerTest.java` |
+| 真实持久化 | MySQL 8.0 InnoDB：`task_spec` / `task_audit`，`FOR UPDATE SKIP LOCKED` 抢占 + fencing 条件更新 | `code/task/MysqlTaskScheduler.java` + `task_schema.sql` |
 
 ## 真实验证过的能力（本地零依赖，`run_examples.py` 门禁）
 
@@ -20,15 +21,25 @@
 - 重试超过 `maxRetries` → `DEAD`；`recoverExpired` 将过期 `RUNNING` 标回 `FAILED`/`DEAD`。
 - WAL 重放后状态、结果、attempts、token 一致。
 
+## 真实验证（MySQL 8.0）
+
+`MysqlTaskScheduler` + `task_schema.sql`（`task_spec`/`task_audit`）：
+- `FOR UPDATE SKIP LOCKED` 抢占：20 个独立连接并发 claim 20 个任务 → 各拿 1 个、无重复（`MysqlTaskSchedulerTest`）。
+- fencing token 条件更新：旧 token / 过期租约提交 0 行 → 拒绝。
+- 重试退避与 DEAD、取消、过期租约恢复、重开连接后状态仍在。
+- ⚠️ 踩坑：抢占 SQL 若用 `OR` 条件 + `ORDER BY next_run_at_ms, task_id`（或 ORDER BY 含非索引列）会触发 filesort，
+  `FOR UPDATE` 先锁全部匹配行 → 并发 `SKIP LOCKED` 全被跳过（实测 20 并发只成功 4 个）；
+  改为按状态拆 3 个索引范围查询、`ORDER BY` 只用索引列后 20/20。
+
 ## 仍未完成
 
-- 真实 MySQL 行锁抢占（`SELECT ... FOR UPDATE SKIP LOCKED`）、MQ 触发执行、多实例分布式部署。
-- `TaskScheduler` 目前为单进程内部锁串行 + WAL 持久化替身；**不等于跨进程调度正确性**。
+- MQ 触发执行、多实例分布式部署（多 JVM 共享 MySQL 的调度）。
+- `TaskScheduler` 单进程内部锁串行 + WAL 是零依赖默认实现，**不等于跨进程调度正确性**（跨进程以 MySQL 实现为准）。
 
 ## 状态定义
 
 `implemented` 代码已实现 · `tested` 测试已执行通过 · `verified` 有可复查真实环境验证证据 · `planned` 尚未实现。
-当前：领域/调度/执行者/HTTP/WAL = implemented + tested；真实 MySQL/MQ/多实例 = planned。
+当前：领域/调度/执行者/HTTP/WAL = implemented + tested；真实 MySQL 抢占 = verified；MQ/多实例 = planned。
 
 ## 实施设计五条时序
 

@@ -25,7 +25,7 @@ import static task.TaskModels.viewOf;
  * - 超时：租约过期即可被新执行者抢占（旧执行者仍可能提交，但会被 token 拒绝）
  * - 所有状态变更写 WAL，可重开恢复
  */
-public final class TaskScheduler {
+public final class TaskScheduler implements TaskSchedulerApi {
     private final Path walFile;
     private final Object lock = new Object();
     private final Map<String, Task> tasks = new LinkedHashMap<>();

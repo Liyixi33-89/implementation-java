@@ -12,4 +12,6 @@
 | 租约与 fencing | 租约过期可被新 worker 抢占且 token 递增；旧 token / 过期 token 提交均被拒 | [TaskSchedulerTest.java](../code/task/TaskSchedulerTest.java) / [TaskHttpServer.java](../code/task/TaskHttpServer.java) |
 | 恢复与持久化 | `recoverExpired` 将过期 `RUNNING` 标回 `FAILED`（可重试）或 `DEAD`；WAL 重放后状态/结果一致 | [TaskSchedulerTest.java](../code/task/TaskSchedulerTest.java) |
 
-**尚未覆盖**：真实 MySQL（`SELECT ... FOR UPDATE SKIP LOCKED` 抢占）与多实例分布式调度、MQ 触发执行（planned）。
+**已覆盖（真实 MySQL 行锁抢占）**：`MysqlTaskSchedulerTest`（本机 MySQL 8.0：注册幂等/冲突、`FOR UPDATE SKIP LOCKED` 20 独立连接各抢 1 个任务不重复、旧 token/过期租约被拒、重试退避 + DEAD、取消、过期租约恢复、重开连接后状态仍在）。
+
+**尚未覆盖**：多实例分布式部署（多 JVM 进程共享 MySQL 调度）、MQ 触发执行（planned）。

@@ -349,6 +349,14 @@
 - **P2 学习文档**：`01-java-core/collections/java-hashmap.md` 补「容量 < 64 时优先扩容而非立即树化」。
 - 门禁：`validate_kb.py` 164 示例；`run_examples.py` `SUMMARY examples=164 PASS=151 SKIP=13 FAIL=0`（KB_DB_PASSWORD）。
 
+## 项目三真实 MySQL 行锁抢占（2026-12-28）
+
+- 新增 `TaskSchedulerApi`（调度器端口，WAL 与 MySQL 实现共享）、`MysqlTaskScheduler`（InnoDB：`FOR UPDATE SKIP LOCKED` 抢占 + fencing 条件更新 + 1213/1205 重试）、`task_schema.sql`（`task_spec`/`task_audit` + `idx_task_claimable`/`idx_task_lease`）、`MysqlTaskSchedulerTest`；默认库 `task_kb`（与 `order_kb`/`sk` 隔离）。
+- 实测（本机 MySQL 8.0，`KB_DB_PASSWORD`）：20 个独立连接并发 claim 20 个任务 → 各拿 1 个、无重复；旧 token / 过期租约提交被拒；重试退避 + DEAD；取消；过期租约恢复；重开连接后状态仍在。
+- ⚠️ **踩坑（SKIP LOCKED + filesort）**：抢占 SQL 若写成 `OR` 条件 + `ORDER BY next_run_at_ms, task_id`（或 ORDER BY 含非索引列）会触发 filesort，`FOR UPDATE` 先把所有匹配行锁住，并发 `SKIP LOCKED` 全被跳过——实测 20 并发只成功 4 个；改为按状态拆 3 个索引范围查询、`ORDER BY` 只用索引列后 20/20。
+- ⚠️ **门禁逐文件编译**：`run_examples.py` 每个示例单独 `javac` 一个文件，只用此前已编译的类 → 端口接口必须排在实现之前，且接口 `main` 不能引用实现（否则循环依赖）；`MysqlTaskScheduler` 需在清单声明 MySQL jar 才能在门禁里真实执行。
+- 门禁：`validate_kb.py` 167 示例；`run_examples.py` `SUMMARY examples=167 PASS=154 SKIP=13 FAIL=0`。
+
 ## 不证明什么
 
 上述交付证明：项目一在真实 MySQL 8.0 上具备事务/条件更新/`SKIP LOCKED` 领取/死锁重试/多连接与跨进程幂等正确性；项目二已具备真实 MySQL 8.0 持久化、真实 RocketMQ 投递与消费幂等、真实 Redis Lua 压测数据、跨进程多实例并发正确性、Redis Cluster/Sentinel 路由、MySQL 主从复制、Sentinel 自动故障切换与客户端重连、`/health` 健康检查、服务注册中心与健康驱动摘除/恢复、单机 vs Cluster 吞吐对照、注册中心多实例高可用（peer 同步）、网关层集成（路由/重试/限流）、网关多实例高可用、注册中心快照与 MySQL 持久化、网关跨实例共享限流（Redis 令牌桶）、网关按用户粒度限流、注册中心 SSE 变更推送、网关订阅缓存与断线重连、按 IP 维度限流、按接口维度限流（路径归一化）、按活动 id 维度限流、订阅缓存与注册中心严格一致性校验、身份/IP 可信来源约束与本地窗口内存治理。**仍未验证**：限流桶按任意业务 key 配置化、真实认证授权层。个人进度全 not-started/L0，仍需独立练习与原理验收。
