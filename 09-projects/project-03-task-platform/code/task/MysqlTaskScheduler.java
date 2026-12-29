@@ -49,8 +49,10 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     private static final String TEST_DB_PATTERN = "(?i).*_test$";
 
     /**
-     * 结构真源：字段定义（类型/NULL/默认值/自增/字符集）集中在这里，旧库升级补齐与结构校验共用同一份。
-     * defaultValue == null 表示「无默认值」（精确比较，不允许数据库多出默认值）。
+     * 结构真源：字段定义（类型/NULL/默认值/自增）集中在这里，旧库升级补齐与结构校验共用同一份。
+     * defaultValue == null 表示「期望无默认值」：数据库如果多出非空默认值（如 0/3）会被拒绝；
+     * 但 MySQL information_schema 无法区分「无默认值」与可空列的显式 DEFAULT NULL，
+     * 两者都归一化为 null（要区分需解析 SHOW CREATE TABLE）。
      */
     private record ColumnDef(String table, String name, String definition, boolean nullable,
                              String defaultValue, boolean autoIncrement) {}
@@ -114,10 +116,23 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
      */
     public MysqlTaskScheduler(String url, String user, String password) throws SQLException {
         ensureDatabase(url, user, password);
-        this.conn = DriverManager.getConnection(url, user, password);
-        this.conn.setAutoCommit(false);
-        this.cleanupSql = readScript(CLEANUP_PATH, "task_test_cleanup.sql");
-        ensureSchema();
+        Connection opened = DriverManager.getConnection(url, user, password);
+        String script;
+        try {
+            opened.setAutoCommit(false);
+            script = readScript(CLEANUP_PATH, "task_test_cleanup.sql");
+            this.conn = opened;
+            this.cleanupSql = script;
+            ensureSchema();
+        } catch (SQLException | RuntimeException failure) {
+            // 构造器失败时调用方拿不到实例，必须在此关闭已建连接；关闭异常作为 suppressed 保留
+            try {
+                opened.close();
+            } catch (SQLException closeError) {
+                failure.addSuppressed(closeError);
+            }
+            throw failure;
+        }
     }
 
     private static String taskDbUrl() {
@@ -168,7 +183,8 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
      * 初始化 Schema（唯一入口，流程见下）：
      * 1) 获取数据库级 Schema 锁（GET_LOCK，锁名 = 前缀 + 库名 SHA-256 摘要，长度 44 < 64）；
      * 2) 判断库状态：
-     *    - 两张业务表都不存在 → 空库，按 migrations/V*.sql 逐版本执行；
+     *    - 两张业务表都不存在且迁移历史为空 → 空库，按 migrations/V*.sql 逐版本执行；
+     *    - 两张业务表都不存在但迁移历史有记录 → 拒绝启动（库不一致，疑似误删业务表或连错库）；
      *    - 两张表都存在但无版本记录 → 可识别旧库，执行受控兼容升级（补列/补索引）→ 完整校验 → 才写基线版本；
      *    - 只存在一张表或版本记录不完整 → 拒绝启动，要求人工确认；
      * 3) 迁移/升级完成后再做完整结构校验（表、列类型/NULL/默认值/AUTO_INCREMENT、索引名/列顺序/唯一性/类型）；
@@ -186,8 +202,15 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
                 boolean specExists = tableExists(database, "task_spec");
                 boolean auditExists = tableExists(database, "task_audit");
                 boolean migrationTableExists = tableExists(database, MIGRATION_TABLE);
+                int appliedVersions = migrationTableExists ? appliedVersionCount(database) : 0;
                 if (!specExists && !auditExists) {
-                    runMigrationsFromScratch();     // 空库：V001 起逐版本初始化
+                    if (appliedVersions > 0) {
+                        // 业务表都不在、迁移历史却有记录：库处于不一致状态（误删或指向了错误库），拒绝自动重建
+                        throw new IllegalStateException("Schema 状态异常：业务表不存在但迁移历史有 "
+                                + appliedVersions + " 条记录（task_schema_migration），疑似误删业务表或连接了错误库，"
+                                + "拒绝按空库自动初始化，请人工确认");
+                    }
+                    runMigrationsFromScratch();     // 空库（或迁移表存在但无记录）：V001 起逐版本初始化
                 } else if (specExists && auditExists) {
                     if (!migrationTableExists || appliedVersionCount(database) == 0) {
                         upgradeLegacySchema();      // 旧库：识别旧结构 → 补列补索引 → 校验 → 才记录版本
@@ -206,7 +229,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
             }
         } finally {
             if (locked) {
-                releaseLockQuietly(lockName);
+                releaseLockAfterSuccess(lockName);
             }
         }
     }
@@ -233,32 +256,51 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     }
 
     /**
-     * 释放命名锁（连接级，不需要 commit）。返回 MySQL RELEASE_LOCK 结果。
+     * 释放命名锁（连接级，不需要 commit）。返回 MySQL RELEASE_LOCK 结果：
+     * 1=释放成功，0=锁不存在（非本连接持有），NULL=锁名无效/连接异常。
      * 注意：这里不提交事务——DDL 会隐式提交，不能把命名锁与事务提交混为一谈。
      */
     private boolean releaseMigrationLock(String lockName) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("SELECT RELEASE_LOCK(?)")) {
             ps.setString(1, lockName);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() && rs.getInt(1) == 1;
+                if (!rs.next()) return false;
+                int result = rs.getInt(1);
+                return !rs.wasNull() && result == 1;
             }
         }
     }
 
-    /** 业务失败后释放锁：释放失败只作为 suppressed 附加，不能覆盖原始异常。 */
+    /**
+     * 业务失败后释放锁：释放异常或返回值非 1 都视为释放失败，作为 suppressed 附加在原始异常上，
+     * 绝不覆盖原始业务异常。
+     */
     private void releaseLockPreservingFailure(String lockName, Throwable original) {
         try {
-            releaseMigrationLock(lockName);
+            boolean released = releaseMigrationLock(lockName);
+            if (!released) {
+                original.addSuppressed(new IllegalStateException("释放 Schema 锁失败（RELEASE_LOCK 未返回 1）: " + lockName));
+            }
         } catch (SQLException | RuntimeException e) {
             original.addSuppressed(e);
         }
     }
 
-    /** 正常结束释放锁：失败不影响已成功的结果（连接会在 close 时回收，命名锁随会话释放）。 */
-    private void releaseLockQuietly(String lockName) {
+    /**
+     * 正常结束释放锁：成功返回；释放失败（异常或返回值非 1）不吞掉——
+     * 写入错误日志并把连接标记为不可复用（connectionSuspended），由后续调用方感知。
+     */
+    private void releaseLockAfterSuccess(String lockName) {
         try {
-            releaseMigrationLock(lockName);
-        } catch (SQLException ignored) { }
+            boolean released = releaseMigrationLock(lockName);
+            if (!released) {
+                connectionSuspended = true;
+                System.err.println("[MysqlTaskScheduler] WARN: Schema 锁释放失败（RELEASE_LOCK != 1），连接标记不可复用: " + lockName);
+            }
+        } catch (SQLException | RuntimeException e) {
+            connectionSuspended = true;
+            System.err.println("[MysqlTaskScheduler] WARN: Schema 锁释放异常，连接标记不可复用: " + e.getMessage());
+        }
     }
 
     /**
@@ -446,7 +488,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
                 throw failure;
             }
         } finally {
-            if (locked) releaseLockQuietly(lockName);
+            if (locked) releaseLockAfterSuccess(lockName);
         }
     }
 
@@ -506,7 +548,10 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
                     throw new IllegalStateException("Schema 校验失败：列 " + def.table() + "." + def.name()
                             + " 可空性 " + nullable + " 与定义不一致");
                 }
-                // 默认值精确比较：null 表示「无默认值」，若数据库存在默认值（含 NULL 列上的 DEFAULT NULL）也算偏离
+                // 默认值比较（基于 information_schema.COLUMN_DEFAULT）。
+                // 已知限制：MySQL 8 对「无默认值」与「显式 DEFAULT NULL」（可空列）都返回 COLUMN_DEFAULT = NULL，
+                // 这里把两者视为同一状态（均归一化为 null），不区分显式 DEFAULT NULL，
+                // 需要严格区分时必须额外解析 SHOW CREATE TABLE。
                 String expectedDefault = normalizeDefault(def.defaultValue());
                 String actualDefault = normalizeDefault(defaultValue);
                 if (!Objects.equals(expectedDefault, actualDefault)) {
@@ -523,7 +568,8 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
         }
     }
 
-    /** 默认值归一化：只用于比较，不做语义猜测；null 与 "NULL" 均为无默认值。 */
+    // 默认值归一化：基于 information_schema，null / 空串 / "NULL" 均视为「无默认值」
+    // （MySQL 不区分「无默认值」与可空列的显式 DEFAULT NULL，两者都返回 NULL）。
     private static String normalizeDefault(String value) {
         if (value == null) return null;
         String trimmed = value.trim();

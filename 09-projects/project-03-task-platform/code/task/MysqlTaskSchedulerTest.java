@@ -160,6 +160,7 @@ public final class MysqlTaskSchedulerTest {
         // 旧库升级/严格校验用例会重建 schema；并发初始化放在它们之后，确保库是干净的空库状态
         legacyDatabaseUpgradePreservesData();
         strictSchemaVerification();
+        inconsistentSchemaStateRejected();
         concurrentInit();
         try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
             // 不做跨进程全表清理：每个测试进程只用本次 uuid 前缀创建/清理自己的数据，
@@ -177,6 +178,27 @@ public final class MysqlTaskSchedulerTest {
         }
         System.out.println("PASS task.MysqlTaskSchedulerTest: real MySQL SKIP LOCKED claim, fencing, retry/DEAD, cancel, "
                 + "recover(batch+concurrent+claim-race), concurrent register, worker + HTTP on MySQL");
+    }
+
+    /** 数据库状态不一致：业务表都不存在但迁移历史有记录 → 必须拒绝按空库自动初始化。 */
+    private static void inconsistentSchemaStateRejected() throws Exception {
+        dropSchemaForTest();
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) { /* 正常初始化 */ }
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             Statement st = c.createStatement()) {
+            st.execute("DROP TABLE task_spec");
+            st.execute("DROP TABLE task_audit");
+        }
+        boolean rejected = false;
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
+            System.out.println("WARN inconsistent db accepted unexpectedly");
+        } catch (IllegalStateException e) {
+            rejected = true;
+            check(e.getMessage().contains("迁移历史"), "拒绝原因应提示迁移历史不一致: " + e.getMessage());
+        }
+        check(rejected, "业务表缺失但迁移历史存在时必须拒绝自动初始化");
+        dropSchemaForTest();
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) { /* 恢复干净 schema */ }
     }
 
     /** 旧库兼容升级：手动建旧版结构（缺 retry_backoff_ms 与索引）、插入历史数据、无迁移记录 → 新调度器应升级并保留数据。 */
