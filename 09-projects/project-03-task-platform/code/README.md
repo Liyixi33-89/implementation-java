@@ -29,6 +29,7 @@ WAL 替身 `TaskScheduler` 为单进程内部锁串行（零依赖默认实现�
 - **清理入口**：构造器只建库/建表/补列，绝不删数据；`resetDataIfTestDb()` 要求当前库名匹配 `*_test`（例如 `task_kb_test`），生产库 `task_kb` 调用会直接抛 `IllegalStateException`。**测试进程不做跨进程全表清理**：每个进程只按自身 uuid 前缀创建/清理任务，多进程共享 `task_kb_test` 时互不干扰。测试脚本 [task_test_cleanup.sql](task/task_test_cleanup.sql) 仅由该显式入口读取，不要手工对共享库执行。
 - **Schema 初始化**：唯一真源是 `migrations/V*.sql`。空库从 V001 逐版本执行；两张表已存在但无迁移记录的旧库走受控升级（识别核心列 → 补缺失列/索引 → 完整校验通过后才写 `LEGACY_BASELINE` 基线记录，不伪标 V001/V002，保留历史数据）；已有记录的库补跑未应用版本；只存在部分业务表或旧库缺核心列则拒绝启动要求人工确认。
 - **并发互斥**：多实例同时启动由 MySQL `GET_LOCK` 串行化；锁名 = `task_schema_` + 库名 SHA-256 前 16 字节（固定 44 字符 < 64 上限），迁移与 `repairSchemaIfMissing()` 共用同一把锁；释放锁不再附加 `commit()`，失败时以 suppressed 保留原始异常。
+- **连接不可复用**：commit 失败或 Schema 锁释放失败后 `connectionSuspended=true`，此后所有公开数据库入口（`get`/`list`/`audit`/`deleteTask`/`deleteTasksWithPrefix`/`resetDataIfTestDb`/`repairSchemaIfMissing` 以及走 `tx()` 的 register/claim/complete/fail/cancel/recoverExpired）统一经 `ensureConnectionUsable()` 拒绝执行，需要重新建立实例；`close()` 不受限制，始终允许释放资源。
 - **结构校验**：`verifySchema()` 按 `SCHEMA_COLUMNS`/`SCHEMA_INDEXES` 逐项比对表、列类型/NULL/默认值（null 表示无默认值，多出也报错）、AUTO_INCREMENT 属性、索引名/列顺序/唯一性/BTREE 类型，偏离直接启动失败。
 - **claim 优先级**：`PENDING` → 到退避时间的 `FAILED` → 过期 `RUNNING`。持续有 `PENDING` 时后两类可能被延后（饥饿风险）；业务若需要公平调度须另行轮询或统一按 `next_run_at_ms` 排序。
 - **事务边界**：业务 SQL 只在 `tx()` 模板内执行，commit 由模板统一完成；1213/1205 回滚后重放整个事务（最多 3 次），其他失败回滚抛出；commit 失败不重放并标记连接异常（后续调用拒绝执行，需新建实例）。

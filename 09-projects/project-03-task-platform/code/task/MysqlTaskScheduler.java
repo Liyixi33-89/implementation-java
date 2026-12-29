@@ -464,31 +464,34 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
      * 补建后必须完整校验通过。
      */
     public void repairSchemaIfMissing() throws SQLException {
-        String database = currentDatabase();
-        String lockName = schemaLockName(database);
-        boolean locked = acquireMigrationLock(lockName);
-        try {
-            if (!locked) {
-                throw new IllegalStateException("获取 Schema 修复锁失败: " + lockName);
-            }
+        synchronized (lock()) {
+            ensureConnectionUsable("repairSchemaIfMissing");
+            String database = currentDatabase();
+            String lockName = schemaLockName(database);
+            boolean locked = acquireMigrationLock(lockName);
             try {
-                for (ColumnDef def : SCHEMA_COLUMNS) {
-                    ensureColumn(def.table(), def.name(), def.definition());
+                if (!locked) {
+                    throw new IllegalStateException("获取 Schema 修复锁失败: " + lockName);
                 }
-                for (IndexDef def : SCHEMA_INDEXES) {
-                    if ("PRIMARY".equals(def.name())) continue;
-                    ensureIndex(def.table(), def.name(),
-                            (def.unique() ? "UNIQUE INDEX " : "INDEX ") + def.name()
-                                    + " (" + String.join(", ", def.columns()) + ")");
+                try {
+                    for (ColumnDef def : SCHEMA_COLUMNS) {
+                        ensureColumn(def.table(), def.name(), def.definition());
+                    }
+                    for (IndexDef def : SCHEMA_INDEXES) {
+                        if ("PRIMARY".equals(def.name())) continue;
+                        ensureIndex(def.table(), def.name(),
+                                (def.unique() ? "UNIQUE INDEX " : "INDEX ") + def.name()
+                                        + " (" + String.join(", ", def.columns()) + ")");
+                    }
+                    verifySchema();
+                } catch (SQLException | RuntimeException failure) {
+                    releaseLockPreservingFailure(lockName, failure);
+                    locked = false;
+                    throw failure;
                 }
-                verifySchema();
-            } catch (SQLException | RuntimeException failure) {
-                releaseLockPreservingFailure(lockName, failure);
-                locked = false;
-                throw failure;
+            } finally {
+                if (locked) releaseLockAfterSuccess(lockName);
             }
-        } finally {
-            if (locked) releaseLockAfterSuccess(lockName);
         }
     }
 
@@ -698,6 +701,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
      */
     public void resetDataIfTestDb() throws SQLException {
         synchronized (lock()) {
+            ensureConnectionUsable("resetDataIfTestDb");
             String db = currentDatabase();
             if (db == null || !db.matches(TEST_DB_PATTERN)) {
                 throw new IllegalStateException("拒绝清空非测试库: " + db + "（测试清理只允许 *_test 库）");
@@ -719,6 +723,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     /** 按任务 ID 定向删除（测试清理用，不动其它任务）。 */
     public void deleteTask(String taskId) throws SQLException {
         synchronized (lock()) {
+            ensureConnectionUsable("deleteTask");
             try {
                 try (PreparedStatement ps = conn.prepareStatement("DELETE FROM task_audit WHERE task_id=?")) {
                     ps.setString(1, taskId);
@@ -739,6 +744,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     /** 按任务 ID 前缀定向删除（测试清理用）。 */
     public void deleteTasksWithPrefix(String prefix) throws SQLException {
         synchronized (lock()) {
+            ensureConnectionUsable("deleteTasksWithPrefix");
             String like = prefix.replace("_", "\\_").replace("%", "\\%") + "%";
             try {
                 try (PreparedStatement ps = conn.prepareStatement("DELETE FROM task_audit WHERE task_id LIKE ?")) {
@@ -762,6 +768,17 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
 
     /** 单连接串行锁：JDBC Connection 不能并发使用，事务方法必须同步。 */
     private Object lock() { return this; }
+
+    /**
+     * 连接可用性统一检查：commit 失败或 Schema 锁释放失败后连接被标记为不可复用，
+     * 所有数据库操作入口（tx 与非事务查询/删除/清理方法）都必须先调用本方法。
+     * close() 例外——资源清理必须始终允许执行。
+     */
+    private void ensureConnectionUsable(String operation) {
+        if (connectionSuspended) {
+            throw new IllegalStateException(operation + " 拒绝执行：连接不可复用（提交或锁释放异常，结果未知），请重新建立连接");
+        }
+    }
 
     // ---- 注册 ----
 
@@ -812,6 +829,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     @Override
     public TaskView get(String taskId) {
         synchronized (lock()) {
+            ensureConnectionUsable("get");
             try {
                 Task t = loadTask(taskId);
                 if (t == null) throw new IllegalStateException("任务不存在: " + taskId);
@@ -825,6 +843,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     @Override
     public List<TaskView> list() {
         synchronized (lock()) {
+            ensureConnectionUsable("list");
             List<TaskView> result = new ArrayList<>();
             try (Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery("SELECT task_id FROM task_spec ORDER BY task_id")) {
@@ -1125,6 +1144,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
 
     public List<String> audit() {
         synchronized (lock()) {
+            ensureConnectionUsable("audit");
             List<String> list = new ArrayList<>();
             try (Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery("SELECT message FROM task_audit ORDER BY audit_id")) {
@@ -1233,9 +1253,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
      */
     private <T> T tx(String op, Tx<T> work) {
         synchronized (lock()) {
-            if (connectionSuspended) {
-                throw new IllegalStateException(op + " 拒绝执行：连接处于提交失败后的未知状态，请重新建立连接");
-            }
+            ensureConnectionUsable(op);
             int attempt = 0;
             while (true) {
                 attempt++;

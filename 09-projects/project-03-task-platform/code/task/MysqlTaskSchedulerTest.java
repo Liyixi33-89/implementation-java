@@ -173,11 +173,51 @@ public final class MysqlTaskSchedulerTest {
             recoverExpiredVsClaimRace(s, p);
             workerDrivesMysqlScheduler(s, p);
             httpSharesMysqlDataSource(s, p);
+            suspendedConnectionRejectsAllEntries();
         } finally {
             cleanup(p);
         }
         System.out.println("PASS task.MysqlTaskSchedulerTest: real MySQL SKIP LOCKED claim, fencing, retry/DEAD, cancel, "
                 + "recover(batch+concurrent+claim-race), concurrent register, worker + HTTP on MySQL");
+    }
+
+    /** 连接不可复用（connectionSuspended）：所有公开数据库入口都必须拒绝，close() 仍允许。 */
+    private static void suspendedConnectionRejectsAllEntries() throws Exception {
+        MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password());
+        java.lang.reflect.Field f = MysqlTaskScheduler.class.getDeclaredField("connectionSuspended");
+        f.setAccessible(true);
+        f.setBoolean(s, true);
+        int rejected = 0;
+        rejected += rejects("get", () -> s.get("any"));
+        rejected += rejects("list", () -> s.list());
+        rejected += rejects("audit", () -> s.audit());
+        rejected += rejects("deleteTask", () -> { s.deleteTask("any"); return null; });
+        rejected += rejects("deleteTasksWithPrefix", () -> { s.deleteTasksWithPrefix("t-"); return null; });
+        rejected += rejects("register", () -> s.register(new TaskSpec("x", "h", 0, 1000, 0)));
+        rejected += rejects("claim", () -> s.claim("w", 1));
+        rejected += rejects("complete", () -> s.complete("x", 1, "r", 1));
+        rejected += rejects("fail", () -> s.fail("x", 1, "e", true, 1));
+        rejected += rejects("cancel", () -> s.cancel("x", 1));
+        rejected += rejects("recoverExpired", () -> s.recoverExpired(1));
+        rejected += rejects("repairSchemaIfMissing", () -> { s.repairSchemaIfMissing(); return null; });
+        rejected += rejects("resetDataIfTestDb", () -> { s.resetDataIfTestDb(); return null; });
+        check(rejected == 13, "连接不可复用时应拒绝全部 13 个公开数据库入口: " + rejected);
+        s.close(); // close() 必须始终允许，用于资源清理
+        check(true, "close() 在连接不可复用后仍可执行");
+    }
+
+    @FunctionalInterface
+    private interface ProbeCall {
+        Object run() throws Exception;
+    }
+
+    private static int rejects(String name, ProbeCall call) throws Exception {
+        try {
+            call.run();
+            return 0;
+        } catch (IllegalStateException e) {
+            return e.getMessage() != null && e.getMessage().contains("连接不可复用") ? 1 : 0;
+        }
     }
 
     /** 数据库状态不一致：业务表都不存在但迁移历史有记录 → 必须拒绝按空库自动初始化。 */
