@@ -2,8 +2,11 @@ package task;
 
 import task.TaskModels.*;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -11,6 +14,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 
@@ -34,43 +38,61 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     private static final int MAX_RETRIES = 3;
     private static final String CLEANUP_PATH = "09-projects/project-03-task-platform/code/task/task_test_cleanup.sql";
     private static final String MIGRATIONS_DIR = "09-projects/project-03-task-platform/code/task/migrations";
-    /** 多实例并发初始化的 MySQL advisory lock 名（库名参与命名空间，避免不同库互相阻塞）。 */
-    private static final String MIGRATION_LOCK_PREFIX = "task_scheduler_schema_";
+    /** Schema 锁前缀：与数据库名摘要拼接后固定 44 字符（< MySQL 64 字符上限）。 */
+    private static final String SCHEMA_LOCK_PREFIX = "task_schema_";
+    /** 迁移版本表名：存在该表且已应用记录，表示走正常版本化迁移；不存在则需判定是空库还是旧库。 */
+    private static final String MIGRATION_TABLE = "task_schema_migration";
+    /** 旧库升级成功后的基线版本记录：等价于当前全部迁移版本，但明确区别「实际执行过迁移」（不伪标 V001/V002）。 */
+    private static final String LEGACY_BASELINE_VERSION = "LEGACY_BASELINE";
+    private static final List<String> BUSINESS_TABLES = List.of("task_spec", "task_audit");
     /** 测试库约定的安全清理入口：只有库名以 `_test` 结尾才允许 resetDataIfTestDb。 */
     private static final String TEST_DB_PATTERN = "(?i).*_test$";
 
-    /** 结构真源：字段定义（类型/NULL/默认值）集中在这里，初始化补齐与结构校验共用同一份。 */
-    private record ColumnDef(String table, String name, String definition, boolean nullable, String defaultValue) {}
+    /**
+     * 结构真源：字段定义（类型/NULL/默认值/自增/字符集）集中在这里，旧库升级补齐与结构校验共用同一份。
+     * defaultValue == null 表示「无默认值」（精确比较，不允许数据库多出默认值）。
+     */
+    private record ColumnDef(String table, String name, String definition, boolean nullable,
+                             String defaultValue, boolean autoIncrement) {}
 
     private static final List<ColumnDef> SCHEMA_COLUMNS = List.of(
-            new ColumnDef("task_spec", "task_id", "VARCHAR(64) NOT NULL", false, null),
-            new ColumnDef("task_spec", "handler", "VARCHAR(64) NOT NULL", false, null),
-            new ColumnDef("task_spec", "max_retries", "INT NOT NULL", false, null),
-            new ColumnDef("task_spec", "timeout_ms", "BIGINT NOT NULL", false, null),
-            new ColumnDef("task_spec", "retry_backoff_ms", "BIGINT NOT NULL DEFAULT 0", false, "0"),
-            new ColumnDef("task_spec", "status", "VARCHAR(16) NOT NULL", false, null),
-            new ColumnDef("task_spec", "lease_token", "BIGINT NOT NULL DEFAULT 0", false, "0"),
-            new ColumnDef("task_spec", "owner", "VARCHAR(64) NULL", true, null),
-            new ColumnDef("task_spec", "lease_deadline_ms", "BIGINT NOT NULL DEFAULT 0", false, "0"),
-            new ColumnDef("task_spec", "attempts", "INT NOT NULL DEFAULT 0", false, "0"),
-            new ColumnDef("task_spec", "next_run_at_ms", "BIGINT NOT NULL DEFAULT 0", false, "0"),
-            new ColumnDef("task_spec", "last_error", "VARCHAR(512) NULL", true, null),
-            new ColumnDef("task_spec", "result", "VARCHAR(512) NULL", true, null),
-            new ColumnDef("task_audit", "audit_id", "BIGINT NOT NULL AUTO_INCREMENT", false, null),
-            new ColumnDef("task_audit", "task_id", "VARCHAR(64) NOT NULL", false, null),
-            new ColumnDef("task_audit", "message", "VARCHAR(512) NOT NULL", false, null),
-            new ColumnDef("task_audit", "at_ms", "BIGINT NOT NULL", false, null));
+            new ColumnDef("task_spec", "task_id", "VARCHAR(64) NOT NULL", false, null, false),
+            new ColumnDef("task_spec", "handler", "VARCHAR(64) NOT NULL", false, null, false),
+            new ColumnDef("task_spec", "max_retries", "INT NOT NULL", false, null, false),
+            new ColumnDef("task_spec", "timeout_ms", "BIGINT NOT NULL", false, null, false),
+            new ColumnDef("task_spec", "retry_backoff_ms", "BIGINT NOT NULL DEFAULT 0", false, "0", false),
+            new ColumnDef("task_spec", "status", "VARCHAR(16) NOT NULL", false, null, false),
+            new ColumnDef("task_spec", "lease_token", "BIGINT NOT NULL DEFAULT 0", false, "0", false),
+            new ColumnDef("task_spec", "owner", "VARCHAR(64) NULL", true, null, false),
+            new ColumnDef("task_spec", "lease_deadline_ms", "BIGINT NOT NULL DEFAULT 0", false, "0", false),
+            new ColumnDef("task_spec", "attempts", "INT NOT NULL DEFAULT 0", false, "0", false),
+            new ColumnDef("task_spec", "next_run_at_ms", "BIGINT NOT NULL DEFAULT 0", false, "0", false),
+            new ColumnDef("task_spec", "last_error", "VARCHAR(512) NULL", true, null, false),
+            new ColumnDef("task_spec", "result", "VARCHAR(512) NULL", true, null, false),
+            new ColumnDef("task_audit", "audit_id", "BIGINT NOT NULL AUTO_INCREMENT", false, null, true),
+            new ColumnDef("task_audit", "task_id", "VARCHAR(64) NOT NULL", false, null, false),
+            new ColumnDef("task_audit", "message", "VARCHAR(512) NOT NULL", false, null, false),
+            new ColumnDef("task_audit", "at_ms", "BIGINT NOT NULL", false, null, false));
 
-    /** 结构真源：索引定义（名称 + 列顺序），校验时按列顺序逐列比对。 */
-    private record IndexDef(String table, String name, List<String> columns) {}
+    /** 结构真源：索引定义（名称 + 列顺序 + 唯一性 + 索引类型）。 */
+    private record IndexDef(String table, String name, List<String> columns, boolean unique) {}
 
     private static final List<IndexDef> SCHEMA_INDEXES = List.of(
-            new IndexDef("task_spec", "PRIMARY", List.of("task_id")),
-            new IndexDef("task_spec", "idx_task_claimable", List.of("status", "next_run_at_ms")),
-            new IndexDef("task_spec", "idx_task_lease", List.of("status", "lease_deadline_ms")),
-            new IndexDef("task_spec", "idx_task_owner", List.of("owner")),
-            new IndexDef("task_audit", "PRIMARY", List.of("audit_id")),
-            new IndexDef("task_audit", "idx_task_audit_task", List.of("task_id")));
+            new IndexDef("task_spec", "PRIMARY", List.of("task_id"), true),
+            new IndexDef("task_spec", "idx_task_claimable", List.of("status", "next_run_at_ms"), false),
+            new IndexDef("task_spec", "idx_task_lease", List.of("status", "lease_deadline_ms"), false),
+            new IndexDef("task_spec", "idx_task_owner", List.of("owner"), false),
+            new IndexDef("task_audit", "PRIMARY", List.of("audit_id"), true),
+            new IndexDef("task_audit", "idx_task_audit_task", List.of("task_id"), false));
+
+    /**
+     * 旧版（无迁移记录）数据库必须存在的基线字段，用于区分「可识别的旧库」与「未知残缺结构」。
+     * 旧库只允许缺少后续版本新增的字段/索引，不允许缺少这些核心列。
+     */
+    private static final List<String> LEGACY_SPEC_CORE_COLUMNS = List.of(
+            "task_id", "handler", "max_retries", "timeout_ms", "status", "lease_token",
+            "owner", "lease_deadline_ms", "attempts", "next_run_at_ms");
+    private static final List<String> LEGACY_AUDIT_CORE_COLUMNS = List.of("audit_id", "task_id", "message", "at_ms");
 
     /** 单次恢复的批量上限：过期任务很多时一次只锁这么多行，避免长时间持有大量行锁影响正常 claim。 */
     public static final int MAX_RECOVER_BATCH = 100;
@@ -143,27 +165,64 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
     }
 
     /**
-     * 初始化 Schema：唯一入口是版本化迁移（migrations/V*.sql 从空库逐版本升级）。
-     * - 用 MySQL advisory lock（GET_LOCK）串行化多实例同时启动的迁移，避免并发执行同一版本；
-     * - 迁移脚本禁止破坏性语句（DROP TABLE / TRUNCATE / DELETE）；
-     * - 迁移完成后按结构真源（SCHEMA_COLUMNS / SCHEMA_INDEXES）完整校验表、列、索引定义。
+     * 初始化 Schema（唯一入口，流程见下）：
+     * 1) 获取数据库级 Schema 锁（GET_LOCK，锁名 = 前缀 + 库名 SHA-256 摘要，长度 44 < 64）；
+     * 2) 判断库状态：
+     *    - 两张业务表都不存在 → 空库，按 migrations/V*.sql 逐版本执行；
+     *    - 两张表都存在但无版本记录 → 可识别旧库，执行受控兼容升级（补列/补索引）→ 完整校验 → 才写基线版本；
+     *    - 只存在一张表或版本记录不完整 → 拒绝启动，要求人工确认；
+     * 3) 迁移/升级完成后再做完整结构校验（表、列类型/NULL/默认值/AUTO_INCREMENT、索引名/列顺序/唯一性/类型）；
+     * 4) 任何一步失败都不写入版本记录，避免把未验证的库标记成最新。
      */
     private void ensureSchema() throws SQLException {
-        String lockName = MIGRATION_LOCK_PREFIX + currentDatabase();
-        boolean locked = false;
+        String database = currentDatabase();
+        String lockName = schemaLockName(database);
+        boolean locked = acquireMigrationLock(lockName);
         try {
-            locked = acquireMigrationLock(lockName);
             if (!locked) {
                 throw new IllegalStateException("获取 Schema 迁移锁失败（可能有其他实例正在迁移）: " + lockName);
             }
-            runMigrations();
-            verifySchema();
+            try {
+                boolean specExists = tableExists(database, "task_spec");
+                boolean auditExists = tableExists(database, "task_audit");
+                boolean migrationTableExists = tableExists(database, MIGRATION_TABLE);
+                if (!specExists && !auditExists) {
+                    runMigrationsFromScratch();     // 空库：V001 起逐版本初始化
+                } else if (specExists && auditExists) {
+                    if (!migrationTableExists || appliedVersionCount(database) == 0) {
+                        upgradeLegacySchema();      // 旧库：识别旧结构 → 补列补索引 → 校验 → 才记录版本
+                    } else {
+                        runPendingMigrations();     // 已有版本记录：按序补跑未应用版本
+                    }
+                } else {
+                    throw new IllegalStateException("Schema 状态异常：只存在部分业务表（task_spec="
+                            + specExists + ", task_audit=" + auditExists + "），拒绝自动处理，请人工确认");
+                }
+                verifySchema();
+            } catch (SQLException | RuntimeException failure) {
+                releaseLockPreservingFailure(lockName, failure);
+                locked = false;
+                throw failure;
+            }
         } finally {
-            if (locked) releaseMigrationLock(lockName);
+            if (locked) {
+                releaseLockQuietly(lockName);
+            }
         }
     }
 
-    /** GET_LOCK 串行化迁移；返回 true 表示拿到锁。 */
+    /** 数据库级 Schema 锁名：固定前缀 + SHA-256 前 16 字节（32 hex），总长 44 < MySQL 64 字符上限。 */
+    private static String schemaLockName(String database) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(database.getBytes(StandardCharsets.UTF_8));
+            return SCHEMA_LOCK_PREFIX + HexFormat.of().formatHex(hash, 0, 16);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 不可用", e);
+        }
+    }
+
+    /** GET_LOCK 串行化迁移与修复；返回 true 表示拿到锁。 */
     private boolean acquireMigrationLock(String lockName) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("SELECT GET_LOCK(?, 30)")) {
             ps.setString(1, lockName);
@@ -173,59 +232,119 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
         }
     }
 
-    private void releaseMigrationLock(String lockName) throws SQLException {
+    /**
+     * 释放命名锁（连接级，不需要 commit）。返回 MySQL RELEASE_LOCK 结果。
+     * 注意：这里不提交事务——DDL 会隐式提交，不能把命名锁与事务提交混为一谈。
+     */
+    private boolean releaseMigrationLock(String lockName) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("SELECT RELEASE_LOCK(?)")) {
             ps.setString(1, lockName);
-            ps.executeQuery();
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) == 1;
+            }
         }
-        conn.commit(); // GET_LOCK 是会话级锁，仍需结束当前事务避免 DDL 隐式提交后的连接状态混乱
     }
 
-    /** 执行 migrations/*.sql（按文件名升序）；已执行的版本记录在 task_schema_migration，重复启动幂等。 */
-    private void runMigrations() throws SQLException {
-        execDdl("CREATE TABLE IF NOT EXISTS task_schema_migration (" +
+    /** 业务失败后释放锁：释放失败只作为 suppressed 附加，不能覆盖原始异常。 */
+    private void releaseLockPreservingFailure(String lockName, Throwable original) {
+        try {
+            releaseMigrationLock(lockName);
+        } catch (SQLException | RuntimeException e) {
+            original.addSuppressed(e);
+        }
+    }
+
+    /** 正常结束释放锁：失败不影响已成功的结果（连接会在 close 时回收，命名锁随会话释放）。 */
+    private void releaseLockQuietly(String lockName) {
+        try {
+            releaseMigrationLock(lockName);
+        } catch (SQLException ignored) { }
+    }
+
+    /**
+     * 强制释放本库的 Schema 命名锁（测试/运维清理用）：直接 DROP TABLE 等外部操作前调用，
+     * 避免残留连接持有 GET_LOCK 让后续实例启动等待 30 秒。
+     */
+    public static void forceReleaseSchemaLock(String url, String user, String password) {
+        try (Connection c = DriverManager.getConnection(url, user, password);
+             PreparedStatement ps = c.prepareStatement("SELECT RELEASE_LOCK(?)")) {
+            ps.setString(1, schemaLockName(dbNameOf(url)));
+            ps.executeQuery();
+        } catch (Exception ignored) { }
+    }
+
+    // ---- 迁移执行 ----
+
+    /** 空库：从 V001 起按版本执行全部迁移脚本（每执行一个版本写一条记录）。 */
+    private void runMigrationsFromScratch() throws SQLException {
+        ensureMigrationTable();
+        List<Path> files = listMigrationFiles();
+        for (Path file : files) {
+            applyMigrationFile(file);
+        }
+    }
+
+    /** 已有版本记录的库：只补跑未应用版本。旧库基线（LEGACY_BASELINE）等价于已覆盖全部当前版本。 */
+    private void runPendingMigrations() throws SQLException {
+        String database = currentDatabase();
+        if (migrationApplied(database, LEGACY_BASELINE_VERSION)) return;
+        for (Path file : listMigrationFiles()) {
+            String version = file.getFileName().toString();
+            if (migrationApplied(database, version)) continue;
+            applyMigrationFile(file);
+        }
+    }
+
+    private void ensureMigrationTable() throws SQLException {
+        execDdl("CREATE TABLE IF NOT EXISTS " + MIGRATION_TABLE + " (" +
                 "version VARCHAR(128) NOT NULL PRIMARY KEY, applied_at_ms BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         conn.commit();
-        String currentDb = currentDatabase();
+    }
+
+    private List<Path> listMigrationFiles() throws SQLException {
         Path dir = Path.of(MIGRATIONS_DIR);
         if (!Files.isDirectory(dir)) {
             throw new IllegalStateException("找不到迁移目录: " + MIGRATIONS_DIR);
         }
-        List<Path> files;
         try (var stream = Files.list(dir)) {
-            files = stream.filter(p -> p.getFileName().toString().toLowerCase().endsWith(".sql"))
+            return stream.filter(p -> p.getFileName().toString().toLowerCase().endsWith(".sql"))
                     .sorted(java.util.Comparator.comparing(p -> p.getFileName().toString()))
                     .toList();
         } catch (Exception e) {
             throw new SQLException("读取迁移目录失败: " + e.getMessage(), e);
         }
-        for (Path file : files) {
-            String version = file.getFileName().toString();
-            if (migrationApplied(currentDb, version)) continue;
-            String body = stripComments(readScript(file.toString(), version));
-            String upper = body.toUpperCase();
-            for (String forbidden : List.of("DROP TABLE", "TRUNCATE", "DELETE FROM")) {
-                if (upper.contains(forbidden)) {
-                    throw new IllegalStateException("迁移脚本包含破坏性语句: " + version + " -> " + forbidden);
-                }
+    }
+
+    /** 执行单个迁移脚本并记录版本；脚本内禁止破坏性语句。 */
+    private void applyMigrationFile(Path file) throws SQLException {
+        String version = file.getFileName().toString();
+        String body = stripComments(readScript(file.toString(), version));
+        String upper = body.toUpperCase();
+        for (String forbidden : List.of("DROP TABLE", "TRUNCATE", "DELETE FROM")) {
+            if (upper.contains(forbidden)) {
+                throw new IllegalStateException("迁移脚本包含破坏性语句: " + version + " -> " + forbidden);
             }
-            for (String raw : body.split(";")) {
-                String sql = raw.trim();
-                if (!sql.isEmpty()) execDdl(sql);
-            }
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "INSERT INTO task_schema_migration(version, applied_at_ms) VALUES (?,?)")) {
-                ps.setString(1, version);
-                ps.setLong(2, System.currentTimeMillis());
-                ps.executeUpdate();
-            }
-            conn.commit();
         }
+        for (String raw : body.split(";")) {
+            String sql = raw.trim();
+            if (!sql.isEmpty()) execDdl(sql);
+        }
+        recordMigration(version);
+    }
+
+    private void recordMigration(String version) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO " + MIGRATION_TABLE + "(version, applied_at_ms) VALUES (?,?)")) {
+            ps.setString(1, version);
+            ps.setLong(2, System.currentTimeMillis());
+            ps.executeUpdate();
+        }
+        conn.commit();
     }
 
     private boolean migrationApplied(String database, String version) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT COUNT(*) FROM task_schema_migration WHERE version=?")) {
+                "SELECT COUNT(*) FROM " + MIGRATION_TABLE + " WHERE version=?")) {
             ps.setString(1, version);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
@@ -234,29 +353,100 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
         }
     }
 
+    private int appliedVersionCount(String database) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM " + MIGRATION_TABLE);
+             ResultSet rs = ps.executeQuery()) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    // ---- 旧库兼容升级 ----
+
     /**
-     * 结构修复（运维入口，仅对缺失项补建）：索引/列被误删时可显式调用。
-     * 正常启动不会自动修复——verifySchema() 发现偏离会直接失败，避免把损坏结构「带病启动」。
+     * 旧数据库（两张表已存在、无版本记录）的受控升级：
+     * 1) 识别旧结构：核心列必须齐全，否则视为未知残缺结构并失败（不盲目打补丁）；
+     * 2) 按 SCHEMA_COLUMNS / SCHEMA_INDEXES 补齐缺失列与索引（只补缺，不改已有列）；
+     * 3) 完整结构校验通过后才写入基线版本记录（绝不先写记录再验证）。
+     * 保留原有任务数据（全程无 DELETE / DROP）。
+     */
+    private void upgradeLegacySchema() throws SQLException {
+        requireLegacyTables();
+        for (ColumnDef def : SCHEMA_COLUMNS) {
+            ensureColumn(def.table(), def.name(), def.definition());
+        }
+        for (IndexDef def : SCHEMA_INDEXES) {
+            if ("PRIMARY".equals(def.name())) continue;
+            ensureIndex(def.table(), def.name(),
+                    (def.unique() ? "UNIQUE INDEX " : "INDEX ") + def.name()
+                            + " (" + String.join(", ", def.columns()) + ")");
+        }
+        verifySchema();                 // 未通过校验不写任何版本记录
+        ensureMigrationTable();
+        // 只记录「旧库基线」这一条记录：基线等价于当前全部迁移版本，但绝不把未实际执行的迁移脚本标记为已应用
+        recordMigration(LEGACY_BASELINE_VERSION);
+    }
+
+    /** 旧库识别：两张表都存在，且核心列齐全；缺核心列说明不是可识别的旧版本，拒绝自动升级。 */
+    private void requireLegacyTables() throws SQLException {
+        String database = currentDatabase();
+        for (String column : LEGACY_SPEC_CORE_COLUMNS) {
+            if (!columnExists(database, "task_spec", column)) {
+                throw new IllegalStateException("无法识别旧数据库：task_spec 缺少核心列 " + column
+                        + "，拒绝自动升级，请人工确认结构");
+            }
+        }
+        for (String column : LEGACY_AUDIT_CORE_COLUMNS) {
+            if (!columnExists(database, "task_audit", column)) {
+                throw new IllegalStateException("无法识别旧数据库：task_audit 缺少核心列 " + column
+                        + "，拒绝自动升级，请人工确认结构");
+            }
+        }
+    }
+
+    private boolean columnExists(String database, String table, String column) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=? AND table_name=? AND column_name=?")) {
+            ps.setString(1, database);
+            ps.setString(2, table);
+            ps.setString(3, column);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1) > 0;
+            }
+        }
+    }
+
+    /**
+     * 结构修复（运维入口）：列/索引被误删后显式调用；与 Migration 共用同一把数据库级 Schema 锁，
+     * 补建后必须完整校验通过。
      */
     public void repairSchemaIfMissing() throws SQLException {
-        String lockName = MIGRATION_LOCK_PREFIX + currentDatabase() + "_repair";
-        if (!acquireMigrationLock(lockName)) {
-            throw new IllegalStateException("获取 Schema 修复锁失败: " + lockName);
-        }
+        String database = currentDatabase();
+        String lockName = schemaLockName(database);
+        boolean locked = acquireMigrationLock(lockName);
         try {
-            for (ColumnDef def : SCHEMA_COLUMNS) {
-                ensureColumn(def.table(), def.name(), def.definition());
+            if (!locked) {
+                throw new IllegalStateException("获取 Schema 修复锁失败: " + lockName);
             }
-            for (IndexDef def : SCHEMA_INDEXES) {
-                if ("PRIMARY".equals(def.name())) continue;
-                ensureIndex(def.table(), def.name(), "INDEX " + def.name() + " (" + String.join(", ", def.columns()) + ")");
+            try {
+                for (ColumnDef def : SCHEMA_COLUMNS) {
+                    ensureColumn(def.table(), def.name(), def.definition());
+                }
+                for (IndexDef def : SCHEMA_INDEXES) {
+                    if ("PRIMARY".equals(def.name())) continue;
+                    ensureIndex(def.table(), def.name(),
+                            (def.unique() ? "UNIQUE INDEX " : "INDEX ") + def.name()
+                                    + " (" + String.join(", ", def.columns()) + ")");
+                }
+                verifySchema();
+            } catch (SQLException | RuntimeException failure) {
+                releaseLockPreservingFailure(lockName, failure);
+                locked = false;
+                throw failure;
             }
-            conn.commit();
-        } catch (SQLException | RuntimeException e) {
-            rollbackQuietly();
-            throw e;
         } finally {
-            releaseMigrationLock(lockName);
+            if (locked) releaseLockQuietly(lockName);
         }
     }
 
@@ -293,7 +483,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
 
     private void verifyColumn(String database, ColumnDef def) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.columns " +
+                "SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA FROM information_schema.columns " +
                         "WHERE table_schema=? AND table_name=? AND column_name=?")) {
             ps.setString(1, database);
             ps.setString(2, def.table());
@@ -305,6 +495,7 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
                 String type = rs.getString(1);
                 String nullable = rs.getString(2);
                 String defaultValue = rs.getString(3);
+                String extra = rs.getString(4);
                 String expectedType = baseType(def.definition());
                 if (!typeMatches(type, expectedType)) {
                     throw new IllegalStateException("Schema 校验失败：列 " + def.table() + "." + def.name()
@@ -315,26 +506,48 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
                     throw new IllegalStateException("Schema 校验失败：列 " + def.table() + "." + def.name()
                             + " 可空性 " + nullable + " 与定义不一致");
                 }
-                if (def.defaultValue() != null && !def.defaultValue().equalsIgnoreCase(
-                        defaultValue == null ? "" : defaultValue.replaceAll("'", ""))
-                        && !(def.defaultValue().equals("0") && defaultValue == null)) {
+                // 默认值精确比较：null 表示「无默认值」，若数据库存在默认值（含 NULL 列上的 DEFAULT NULL）也算偏离
+                String expectedDefault = normalizeDefault(def.defaultValue());
+                String actualDefault = normalizeDefault(defaultValue);
+                if (!Objects.equals(expectedDefault, actualDefault)) {
                     throw new IllegalStateException("Schema 校验失败：列 " + def.table() + "." + def.name()
                             + " 默认值 " + defaultValue + " 与定义 " + def.defaultValue() + " 不一致");
+                }
+                // AUTO_INCREMENT 属性必须严格匹配
+                boolean actualAutoIncrement = extra != null && extra.toLowerCase().contains("auto_increment");
+                if (actualAutoIncrement != def.autoIncrement()) {
+                    throw new IllegalStateException("Schema 校验失败：列 " + def.table() + "." + def.name()
+                            + " AUTO_INCREMENT=" + actualAutoIncrement + " 与定义不一致");
                 }
             }
         }
     }
 
+    /** 默认值归一化：只用于比较，不做语义猜测；null 与 "NULL" 均为无默认值。 */
+    private static String normalizeDefault(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) return null;
+        if ("NULL".equalsIgnoreCase(trimmed)) return null;
+        return trimmed.replace("'", "");
+    }
+
     private void verifyIndex(String database, IndexDef def) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT COLUMN_NAME, SEQ_IN_INDEX FROM information_schema.statistics " +
+                "SELECT COLUMN_NAME, SEQ_IN_INDEX, NON_UNIQUE, INDEX_TYPE FROM information_schema.statistics " +
                         "WHERE table_schema=? AND table_name=? AND index_name=? ORDER BY SEQ_IN_INDEX")) {
             ps.setString(1, database);
             ps.setString(2, def.table());
             ps.setString(3, def.name());
             List<String> actual = new ArrayList<>();
+            boolean unique = false;
+            String indexType = null;
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) actual.add(rs.getString(1));
+                while (rs.next()) {
+                    actual.add(rs.getString(1));
+                    unique = rs.getInt(3) == 0;
+                    indexType = rs.getString(4);
+                }
             }
             if (actual.isEmpty()) {
                 throw new IllegalStateException("Schema 校验失败：缺少索引 " + def.table() + "." + def.name());
@@ -342,6 +555,14 @@ public final class MysqlTaskScheduler implements TaskSchedulerApi, AutoCloseable
             if (!actual.equals(def.columns())) {
                 throw new IllegalStateException("Schema 校验失败：索引 " + def.table() + "." + def.name()
                         + " 列顺序 " + actual + " 与定义 " + def.columns() + " 不一致");
+            }
+            if (unique != def.unique()) {
+                throw new IllegalStateException("Schema 校验失败：索引 " + def.table() + "." + def.name()
+                        + " 唯一性 unique=" + unique + " 与定义 " + def.unique() + " 不一致");
+            }
+            if (indexType == null || !indexType.equalsIgnoreCase("BTREE")) {
+                throw new IllegalStateException("Schema 校验失败：索引 " + def.table() + "." + def.name()
+                        + " 类型 " + indexType + " 应为 BTREE");
             }
         }
     }

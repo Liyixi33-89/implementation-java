@@ -4,6 +4,8 @@ import task.TaskModels.*;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -155,6 +157,9 @@ public final class MysqlTaskSchedulerTest {
 
     private static void runReal() throws Exception {
         String p = prefix();
+        // 旧库升级/严格校验用例会重建 schema；并发初始化放在它们之后，确保库是干净的空库状态
+        legacyDatabaseUpgradePreservesData();
+        strictSchemaVerification();
         concurrentInit();
         try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
             // 不做跨进程全表清理：每个测试进程只用本次 uuid 前缀创建/清理自己的数据，
@@ -172,6 +177,150 @@ public final class MysqlTaskSchedulerTest {
         }
         System.out.println("PASS task.MysqlTaskSchedulerTest: real MySQL SKIP LOCKED claim, fencing, retry/DEAD, cancel, "
                 + "recover(batch+concurrent+claim-race), concurrent register, worker + HTTP on MySQL");
+    }
+
+    /** 旧库兼容升级：手动建旧版结构（缺 retry_backoff_ms 与索引）、插入历史数据、无迁移记录 → 新调度器应升级并保留数据。 */
+    private static void legacyDatabaseUpgradePreservesData() throws Exception {
+        dropSchemaForTest();
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE task_spec (" +
+                    "task_id VARCHAR(64) NOT NULL PRIMARY KEY, handler VARCHAR(64) NOT NULL, max_retries INT NOT NULL," +
+                    "timeout_ms BIGINT NOT NULL, status VARCHAR(16) NOT NULL, lease_token BIGINT NOT NULL DEFAULT 0," +
+                    "owner VARCHAR(64) NULL, lease_deadline_ms BIGINT NOT NULL DEFAULT 0, attempts INT NOT NULL DEFAULT 0," +
+                    "next_run_at_ms BIGINT NOT NULL DEFAULT 0, last_error VARCHAR(512) NULL, result VARCHAR(512) NULL" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            st.execute("CREATE TABLE task_audit (audit_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY," +
+                    "task_id VARCHAR(64) NOT NULL, message VARCHAR(512) NOT NULL, at_ms BIGINT NOT NULL" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            st.execute("INSERT INTO task_spec(task_id,handler,max_retries,timeout_ms,status,attempts,next_run_at_ms)" +
+                    " VALUES ('legacy-1','h',1,1000,'PENDING',0,0)");
+            st.execute("INSERT INTO task_audit(task_id,message,at_ms) VALUES ('legacy-1','LEGACY',1)");
+        }
+        // 启动新调度器 → 识别旧库、受控升级、保留数据
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
+            check(s.get("legacy-1").status() == TaskStatus.PENDING, "旧库历史任务应保留并仍为 PENDING");
+        }
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             Statement st = c.createStatement()) {
+            int migrations = queryInt(st, "SELECT COUNT(*) FROM task_schema_migration");
+            int legacyBaseline = queryInt(st,
+                    "SELECT COUNT(*) FROM task_schema_migration WHERE version='LEGACY_BASELINE'");
+            int column = queryInt(st, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() "
+                    + "AND table_name='task_spec' AND column_name='retry_backoff_ms'");
+            int index = queryInt(st, "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() "
+                    + "AND table_name='task_spec' AND index_name='idx_task_claimable'");
+            int audit = queryInt(st, "SELECT COUNT(*) FROM task_audit");
+            check(migrations == 1 && legacyBaseline == 1,
+                    "旧库升级后应只写入一条 LEGACY_BASELINE 记录（不伪标 V001/V002）: total=" + migrations);
+            check(queryInt(st, "SELECT COUNT(*) FROM task_schema_migration WHERE version LIKE 'V%'") == 0,
+                    "旧库升级不得把未执行的迁移脚本标记为已应用");
+            check(column == 1 && index > 0, "旧库应补齐 retry_backoff_ms 与 idx_task_claimable");
+            check(audit == 1, "旧库审计数据应保留: " + audit);
+        }
+        // 重复启动幂等
+        try (MysqlTaskScheduler reopened = new MysqlTaskScheduler(url(), user(), password())) {
+            check(reopened.get("legacy-1").status() == TaskStatus.PENDING, "二次启动应幂等");
+        }
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             Statement st = c.createStatement()) {
+            check(queryInt(st, "SELECT COUNT(*) FROM task_schema_migration") == 1, "重复启动不应重复写迁移记录");
+        }
+
+        // 负向：只存在一张业务表 → 启动必须失败（残缺库不能当合法旧库）
+        dropSchemaForTest();
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE task_spec (task_id VARCHAR(64) NOT NULL PRIMARY KEY, handler VARCHAR(64) NOT NULL," +
+                    " max_retries INT NOT NULL, timeout_ms BIGINT NOT NULL, status VARCHAR(16) NOT NULL," +
+                    " lease_token BIGINT NOT NULL DEFAULT 0, owner VARCHAR(64) NULL," +
+                    " lease_deadline_ms BIGINT NOT NULL DEFAULT 0, attempts INT NOT NULL DEFAULT 0," +
+                    " next_run_at_ms BIGINT NOT NULL DEFAULT 0, last_error VARCHAR(512) NULL, result VARCHAR(512) NULL" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        }
+        boolean rejected = false;
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
+            System.out.println("WARN partial legacy db accepted unexpectedly");
+        } catch (IllegalStateException e) {
+            rejected = true;
+        }
+        check(rejected, "只有一张业务表的残缺库必须拒绝启动");
+        dropSchemaForTest();
+    }
+
+    /** 严格结构校验：默认值多出、AUTO_INCREMENT 缺失、索引唯一性/列顺序错误都必须被拒绝。 */
+    private static void strictSchemaVerification() throws Exception {
+        dropSchemaForTest();
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) { /* init */ }
+
+        exec(("ALTER TABLE task_spec MODIFY COLUMN max_retries INT NOT NULL DEFAULT 3"));
+        check(rejectsOnStartup(), "max_retries 多出默认值应被拒绝");
+        dropSchemaForTest();
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) { /* init */ }
+
+        exec("ALTER TABLE task_audit MODIFY COLUMN audit_id BIGINT NOT NULL");
+        check(rejectsOnStartup(), "audit_id 缺少 AUTO_INCREMENT 应被拒绝");
+        dropSchemaForTest();
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) { /* init */ }
+
+        exec("ALTER TABLE task_spec DROP INDEX idx_task_owner");
+        exec("ALTER TABLE task_spec ADD UNIQUE INDEX idx_task_owner (owner)");
+        check(rejectsOnStartup(), "非唯一索引改成唯一索引应被拒绝");
+        dropSchemaForTest();
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) { /* init */ }
+
+        exec("ALTER TABLE task_spec DROP INDEX idx_task_claimable");
+        exec("ALTER TABLE task_spec ADD INDEX idx_task_claimable (next_run_at_ms, status)");
+        check(rejectsOnStartup(), "索引列顺序错误应被拒绝");
+        dropSchemaForTest();
+        // 恢复干净 Schema，供后续并发初始化与主流程使用
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) { /* init */ }
+    }
+
+    /** 测试库内清空三张表（仅 *_test 库；先结束遗留会话避免元数据锁阻塞）。 */
+    private static void dropSchemaForTest() throws Exception {
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             Statement st = c.createStatement()) {
+            String self;
+            try (var rs = st.executeQuery("SELECT CONNECTION_ID()")) { rs.next(); self = rs.getString(1); }
+            java.util.List<String> others = new ArrayList<>();
+            try (var rs = st.executeQuery("SELECT ID FROM information_schema.PROCESSLIST WHERE ID <> " + self)) {
+                while (rs.next()) others.add(rs.getString(1));
+            }
+            for (String id : others) {
+                try { st.execute("KILL " + id); } catch (SQLException ignored) { }
+            }
+        }
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             Statement st = c.createStatement()) {
+            st.execute("DROP TABLE IF EXISTS task_schema_migration");
+            st.execute("DROP TABLE IF EXISTS task_spec");
+            st.execute("DROP TABLE IF EXISTS task_audit");
+        }
+    }
+
+    private static void exec(String sql) throws Exception {
+        try (Connection c = DriverManager.getConnection(url(), user(), password());
+             Statement st = c.createStatement()) {
+            st.execute(sql);
+        }
+    }
+
+    private static boolean rejectsOnStartup() {
+        try (MysqlTaskScheduler s = new MysqlTaskScheduler(url(), user(), password())) {
+            return false;
+        } catch (IllegalStateException e) {
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static int queryInt(Statement st, String sql) throws SQLException {
+        try (var rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getInt(1);
+        }
     }
 
     /** 按前缀清理本测试创建的任务（只删自己的，不清库；多进程共享测试库时互不影响）。 */
